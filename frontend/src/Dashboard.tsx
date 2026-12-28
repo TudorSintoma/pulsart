@@ -3,20 +3,15 @@ import {
   api,
   type Account,
   type Commission,
-  type CommissionStatus,
   type CommissionType,
 } from './api'
+import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
-
-const TYPES: Record<CommissionType, string> = { AUDIO: 'Audio', VIDEO: 'Video', ARTWORK: 'Artwork' }
-const STATUSES: Record<CommissionStatus, string> = {
-  IN_PROGRESS: 'In progress',
-  IN_REVIEW: 'In review',
-  APPROVED: 'Approved',
-}
+import { SharePanel } from './SharePanel'
 
 export function Dashboard({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
   const [commissions, setCommissions] = useState<Commission[] | null>(null)
+  const [sharingId, setSharingId] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
 
@@ -67,6 +62,14 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
                 {c.revisionsIncluded} {c.revisionsIncluded === 1 ? 'revision' : 'revisions'}
               </span>
               <span className={`status ${c.status.toLowerCase()}`}>{STATUSES[c.status]}</span>
+              <button
+                className="link"
+                aria-expanded={sharingId === c.id}
+                onClick={() => setSharingId(sharingId === c.id ? null : c.id)}
+              >
+                Share
+              </button>
+              {sharingId === c.id && <SharePanel commission={c} />}
             </li>
           ))}
         </ul>

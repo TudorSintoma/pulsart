@@ -2,13 +2,13 @@
 
 **Feedback, right on the beat.** Pulsart helps mixing engineers, video editors and other creatives run client commissions, with feedback pinned to the exact moment in a track or video.
 
-> Early development. Accounts and commissions work today; see the roadmap for what comes next.
+> Early development. Accounts, commissions and private client links work today; see the roadmap for what comes next.
 
 ## Roadmap
 
 - [x] Accounts with secure, session-based login
 - [x] Create and list commissions
-- [ ] Private client links, no account needed
+- [x] Private client links, no account needed
 - [ ] Audio upload and a waveform player
 - [ ] Comments on a moment or a time range, with replies and resolving
 - [ ] Versions with instant A/B switching at the same position
@@ -65,8 +65,9 @@ Backend tests send real HTTP-style requests through the security rules to a real
 Some decisions worth knowing:
 
 - **Session cookies instead of tokens in the browser.** Scripts cannot read an HttpOnly cookie, and logging out really ends the session. The cost is that CSRF protection is required.
-- **Code is grouped by feature** (`account`, `commission`), so everything about one topic sits together.
+- **Code is grouped by feature** (`account`, `commission`, `sharelink`), so everything about one topic sits together.
 - **Ownership is part of every query.** Another creative's commission answers "not found".
+- **Share links store only a hash.** The link holds a random secret and the database holds its SHA-256, so leaked data does not contain working links. The full link is shown once.
 - **Flyway owns the schema.** Hibernate only checks that the code matches it.
 
 ### Known limitations
