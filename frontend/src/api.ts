@@ -16,6 +16,14 @@ export type Commission = NewCommission & {
   createdAt: string
 }
 
+export type ShareLink = { id: number; createdAt: string }
+
+/** What a client may see through a private link. */
+export type SharedCommission = NewCommission & {
+  creativeName: string
+  status: CommissionStatus
+}
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -31,16 +39,18 @@ function csrfToken(): string {
   return match ? decodeURIComponent(match[1]) : ''
 }
 
-async function request<T>(path: string, body?: object | URLSearchParams): Promise<T> {
+async function request<T>(
+  path: string,
+  body?: object | URLSearchParams,
+  method = body ? 'POST' : 'GET',
+): Promise<T> {
   const isForm = body instanceof URLSearchParams
   const response = await fetch(`/api${path}`, {
-    method: body ? 'POST' : 'GET',
-    headers: body
-      ? {
-          'X-XSRF-TOKEN': csrfToken(),
-          'Content-Type': isForm ? 'application/x-www-form-urlencoded' : 'application/json',
-        }
-      : {},
+    method,
+    headers: {
+      ...(method !== 'GET' && { 'X-XSRF-TOKEN': csrfToken() }),
+      ...(body && { 'Content-Type': isForm ? 'application/x-www-form-urlencoded' : 'application/json' }),
+    },
     body: isForm ? body : body && JSON.stringify(body),
   })
   const text = await response.text()
@@ -75,4 +85,11 @@ export const api = {
   logout: () => request<void>('/auth/logout', {}),
   commissions: () => request<Commission[]>('/commissions'),
   createCommission: (commission: NewCommission) => request<Commission>('/commissions', commission),
+  shareLinks: (commissionId: number) => request<ShareLink[]>(`/commissions/${commissionId}/share-links`),
+  createShareLink: (commissionId: number) =>
+    request<ShareLink & { token: string }>(`/commissions/${commissionId}/share-links`, {}),
+  revokeShareLink: (commissionId: number, id: number) =>
+    request<void>(`/commissions/${commissionId}/share-links/${id}`, undefined, 'DELETE'),
+  /** Works without an account: the secret in the link gives access. */
+  shared: (token: string) => request<SharedCommission>(`/shared/${encodeURIComponent(token)}`),
 }

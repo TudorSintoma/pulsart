@@ -47,6 +47,10 @@ public class Commission {
         return id;
     }
 
+    public Long getCreativeId() {
+        return creativeId;
+    }
+
     public String getTitle() {
         return title;
     }

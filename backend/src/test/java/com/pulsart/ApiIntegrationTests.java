@@ -8,15 +8,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -37,6 +40,8 @@ class ApiIntegrationTests {
     private MockMvc mvc;
     @Autowired
     private AccountRepository accounts;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private static String newEmail() {
         return UUID.randomUUID() + "@example.com";
@@ -70,6 +75,19 @@ class ApiIntegrationTests {
     private ResultActions createCommission(MockHttpSession session, String json) throws Exception {
         return mvc.perform(post("/api/commissions").with(csrf()).session(session)
                 .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    /** Creates a commission and returns the address of its share links. */
+    private String shareLinksOfNewCommission(MockHttpSession session) throws Exception {
+        String created = createCommission(session, MIX).andReturn().getResponse().getContentAsString();
+        int id = JsonPath.read(created, "$.id");
+        return "/api/commissions/" + id + "/share-links";
+    }
+
+    private String createLink(MockHttpSession session, String shareLinks) throws Exception {
+        return mvc.perform(post(shareLinks).with(csrf()).session(session))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
     }
 
     // --- accounts
@@ -171,5 +189,80 @@ class ApiIntegrationTests {
         createCommission(session, MIX.replace("Debut single mix", " ")).andExpect(status().isBadRequest());
         createCommission(session, MIX.replace("AUDIO", "SCULPTURE")).andExpect(status().isBadRequest());
         createCommission(session, MIX.replace("3", "-1")).andExpect(status().isBadRequest());
+    }
+
+    // --- share links
+
+    @Test
+    void clientOpensALinkWithoutAnAccount() throws Exception {
+        MockHttpSession owner = newUser();
+        String token = JsonPath.read(createLink(owner, shareLinksOfNewCommission(owner)), "$.token");
+
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Debut single mix"))
+                .andExpect(jsonPath("$.creativeName").value("Ana"))
+                .andExpect(jsonPath("$.id").doesNotExist())
+                .andExpect(jsonPath("$.email").doesNotExist());
+    }
+
+    @Test
+    void theSecretIsShownOnceAndOnlyItsHashIsStored() throws Exception {
+        MockHttpSession owner = newUser();
+        String shareLinks = shareLinksOfNewCommission(owner);
+        String created = createLink(owner, shareLinks);
+        int id = JsonPath.read(created, "$.id");
+        String token = JsonPath.read(created, "$.token");
+
+        String stored = jdbc.queryForObject("select token_hash from share_link where id = ?", String.class, id);
+        assertNotEquals(token, stored);
+        assertEquals(64, stored.length());
+        // A stolen hash is not a working link
+        mvc.perform(get("/api/shared/" + stored)).andExpect(status().isNotFound());
+
+        mvc.perform(get(shareLinks).session(owner))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].token").doesNotExist())
+                .andExpect(jsonPath("$[0].tokenHash").doesNotExist());
+    }
+
+    @Test
+    void switchedOffLinkLooksLikeAWrongLinkAndOthersKeepWorking() throws Exception {
+        MockHttpSession owner = newUser();
+        String shareLinks = shareLinksOfNewCommission(owner);
+        String first = createLink(owner, shareLinks);
+        int firstId = JsonPath.read(first, "$.id");
+        String firstToken = JsonPath.read(first, "$.token");
+        String secondToken = JsonPath.read(createLink(owner, shareLinks), "$.token");
+
+        mvc.perform(delete(shareLinks + "/" + firstId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+
+        for (String token : new String[]{firstToken, "made-up"}) {
+            mvc.perform(get("/api/shared/" + token))
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.detail").value("This link is not available"));
+        }
+        mvc.perform(get("/api/shared/" + secondToken)).andExpect(status().isOk());
+        mvc.perform(get(shareLinks).session(owner)).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void onlyTheOwnerManagesLinks() throws Exception {
+        MockHttpSession owner = newUser();
+        MockHttpSession other = newUser();
+        String shareLinks = shareLinksOfNewCommission(owner);
+        String created = createLink(owner, shareLinks);
+        int id = JsonPath.read(created, "$.id");
+        String token = JsonPath.read(created, "$.token");
+        String linksOfOther = shareLinksOfNewCommission(other);
+
+        mvc.perform(get(shareLinks)).andExpect(status().isUnauthorized());
+        mvc.perform(get(shareLinks).session(other)).andExpect(status().isNotFound());
+        mvc.perform(post(shareLinks).with(csrf()).session(other)).andExpect(status().isNotFound());
+        mvc.perform(delete(shareLinks + "/" + id).with(csrf()).session(other)).andExpect(status().isNotFound());
+        // Nor by going through a commission of their own
+        mvc.perform(delete(linksOfOther + "/" + id).with(csrf()).session(other)).andExpect(status().isNotFound());
+
+        mvc.perform(get("/api/shared/" + token)).andExpect(status().isOk());
     }
 }
