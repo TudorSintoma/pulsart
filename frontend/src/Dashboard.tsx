@@ -1,0 +1,137 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import {
+  api,
+  type Account,
+  type Commission,
+  type CommissionStatus,
+  type CommissionType,
+} from './api'
+import { Logo } from './Logo'
+
+const TYPES: Record<CommissionType, string> = { AUDIO: 'Audio', VIDEO: 'Video', ARTWORK: 'Artwork' }
+const STATUSES: Record<CommissionStatus, string> = {
+  IN_PROGRESS: 'In progress',
+  IN_REVIEW: 'In review',
+  APPROVED: 'Approved',
+}
+
+export function Dashboard({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
+  const [commissions, setCommissions] = useState<Commission[] | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    api.commissions().then(setCommissions, (e: Error) => setError(e.message))
+  }, [])
+
+  function logout() {
+    api.logout().then(onSignedOut, (e: Error) => setError(e.message))
+  }
+
+  return (
+    <>
+      <header className="topbar">
+        <Logo />
+        <span>{account.displayName}</span>
+        <button className="link" onClick={logout}>Log out</button>
+      </header>
+
+      <main className="dashboard">
+        <div className="title-row">
+          <h1>Commissions</h1>
+          {!creating && <button className="primary" onClick={() => setCreating(true)}>New commission</button>}
+        </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        {creating && (
+          <NewCommissionForm
+            onCancel={() => setCreating(false)}
+            onCreated={(created) => {
+              setCommissions((current) => [created, ...(current ?? [])])
+              setCreating(false)
+            }}
+          />
+        )}
+
+        {commissions?.length === 0 && !creating && (
+          <p className="empty">Nothing here yet. Create a commission for your next mix, video or cover.</p>
+        )}
+        <ul className="commissions">
+          {commissions?.map((c) => (
+            <li key={c.id} className="card">
+              <span className="type">{TYPES[c.type]}</span>
+              <div>
+                <h2>{c.title}</h2>
+                <p>for {c.clientName}</p>
+              </div>
+              <span className="revisions">
+                {c.revisionsIncluded} {c.revisionsIncluded === 1 ? 'revision' : 'revisions'}
+              </span>
+              <span className={`status ${c.status.toLowerCase()}`}>{STATUSES[c.status]}</span>
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
+  )
+}
+
+function NewCommissionForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (commission: Commission) => void
+  onCancel: () => void
+}) {
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      onCreated(
+        await api.createCommission({
+          title: String(form.get('title')),
+          clientName: String(form.get('clientName')),
+          type: form.get('type') as CommissionType,
+          revisionsIncluded: Number(form.get('revisionsIncluded')),
+        }),
+      )
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="card new-commission" onSubmit={submit}>
+      <label>
+        Title
+        <input name="title" maxLength={150} placeholder="Debut single mix" required autoFocus />
+      </label>
+      <label>
+        Client
+        <input name="clientName" maxLength={100} placeholder="Band or person" required />
+      </label>
+      <label>
+        Type
+        <select name="type">
+          {Object.entries(TYPES).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Revisions included
+        <input name="revisionsIncluded" type="number" min={0} max={50} defaultValue={3} required />
+      </label>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="primary" disabled={busy}>Create</button>
+        <button type="button" className="link" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  )
+}

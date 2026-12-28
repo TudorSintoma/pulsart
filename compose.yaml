@@ -1,0 +1,14 @@
+# Development database. Port 5433 avoids clashing with a PostgreSQL installed on your machine.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: pulsart
+      POSTGRES_USER: pulsart
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - db:/var/lib/postgresql
+volumes:
+  db:
