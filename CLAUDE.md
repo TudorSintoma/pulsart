@@ -10,8 +10,8 @@ Read this first, and update it whenever a piece is finished.
 - **Now:** step 2, file upload for audio, video and artwork, on the branch `file-upload`.
   - [x] `version` table (V3), entity, repository, `VersionDTO`, `GET /api/commissions/{id}/versions`
   - [x] Storage: `StorageConfig` and `FileStorage` (S3 API), SeaweedFS in `compose.yaml`
-  - [ ] Endpoint that checks owner, type and size, then returns a signed upload URL
-  - [ ] Endpoint for "upload finished": `FileStorage.findSize` must confirm the file, then save the version with the next number
+  - [x] `POST .../versions/upload-url`: checks owner, type and size, returns a signed upload URL (`VersionService`, `FileRules`)
+  - [x] `POST .../versions`: confirms the file with `FileStorage.findSize`, then saves the next version
   - [ ] Upload screen with progress
   - [ ] Play the latest version, for the creative and through the client link
 - **Next:** step 3, waveform player for audio.
@@ -19,6 +19,7 @@ Read this first, and update it whenever a piece is finished.
 Decisions:
 
 - The browser sends files straight to storage with a signed URL. They never pass through our server.
+- Allowed files by commission type: audio WAV, MP3, FLAC up to 500 MB; video MP4 up to 2 GB; artwork PNG, JPEG up to 50 MB. The server makes up the file key.
 - A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
 - Local storage is SeaweedFS. Online it will be Cloudflare R2, through settings only.
 - Redis for sessions and login rate limiting comes in step 5, when the app goes online.
