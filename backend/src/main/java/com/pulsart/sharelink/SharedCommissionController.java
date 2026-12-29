@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 class SharedCommissionController {
 
-    /** Only what a client needs to see, so no ids and no email address. */
-    record SharedCommissionResponse(String title, String clientName, String creativeName, Commission.Type type,
-                                    Commission.Status status, int revisionsIncluded) {
-    }
-
     private final ShareLinkRepository links;
     private final CommissionRepository commissions;
     private final AccountRepository accounts;
@@ -32,15 +27,13 @@ class SharedCommissionController {
 
     /** Wrong and switched-off links get the same answer, so guessing reveals nothing. */
     @GetMapping("/api/shared/{token}")
-    SharedCommissionResponse open(@PathVariable String token) {
+    SharedCommissionDTO open(@PathVariable String token) {
         ShareLink link = links.findByTokenHash(ShareToken.hash(token))
                 .filter(ShareLink::isActive)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "This link is not available"));
         // Foreign keys guarantee that both exist
         Commission commission = commissions.findById(link.getCommissionId()).orElseThrow();
         Account creative = accounts.findById(commission.getCreativeId()).orElseThrow();
-        return new SharedCommissionResponse(commission.getTitle(), commission.getClientName(),
-                creative.getDisplayName(), commission.getType(), commission.getStatus(),
-                commission.getRevisionsIncluded());
+        return new SharedCommissionDTO(commission, creative);
     }
 }
