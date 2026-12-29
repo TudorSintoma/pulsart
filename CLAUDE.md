@@ -2,6 +2,29 @@
 
 Feedback on audio and video for creatives and their clients. See `README.md` for the roadmap, setup and design decisions.
 
+## Where we are
+
+Read this first, and update it whenever a piece is finished.
+
+- **Done:** accounts, commissions, private client links (step 1, merged).
+- **Now:** step 2, file upload for audio, video and artwork, on the branch `file-upload`.
+  - [x] `version` table (V3), entity, repository, `VersionDTO`, `GET /api/commissions/{id}/versions`
+  - [x] Storage: `StorageConfig` and `FileStorage` (S3 API), SeaweedFS in `compose.yaml`
+  - [ ] Endpoint that checks owner, type and size, then returns a signed upload URL
+  - [ ] Endpoint for "upload finished": `FileStorage.findSize` must confirm the file, then save the version with the next number
+  - [ ] Upload screen with progress
+  - [ ] Play the latest version, for the creative and through the client link
+- **Next:** step 3, waveform player for audio.
+
+Decisions:
+
+- The browser sends files straight to storage with a signed URL. They never pass through our server.
+- A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
+- Local storage is SeaweedFS. Online it will be Cloudflare R2, through settings only.
+- Redis for sessions and login rate limiting comes in step 5, when the app goes online.
+- New versions can be uploaded freely until the client approves one, which approves the whole commission.
+- A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 7).
+
 ## Git
 
 - Never add Claude as an author or co-author. No `Co-Authored-By: Claude` or "Generated with Claude Code" lines in commits or pull requests.
@@ -17,12 +40,14 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 ## Checks
 
 - Backend: `cd backend && ./mvnw test` (Java 21, no Docker needed)
+- Storage, only needed for trying real uploads: set both values in `.env`, then `docker compose up -d storage`. The tests do not need it.
 - Frontend: `cd frontend && npm run lint && npm run build`
 
 ## Code rules
 
-- Group backend code by feature (`account`, `commission`, `sharelink`, `version`).
+- Group backend code by feature (`account`, `commission`, `sharelink`, `version`, `storage`).
 - Write request and response bodies as normal `...DTO` classes in their own files, not as records.
 - Never edit a migration that is already on `main`. Add a new one.
 - Every query for a creative's data includes the owner. Someone else's data answers 404.
 - Clients open share links without an account. Store only the SHA-256 hash of a link's secret, and never log the secret.
+- Only `FileStorage` talks to the file storage.

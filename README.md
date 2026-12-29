@@ -9,7 +9,8 @@
 - [x] Accounts with secure, session-based login
 - [x] Create and list commissions
 - [x] Private client links, no account needed
-- [ ] Audio upload and a waveform player
+- [ ] File upload for audio, video and artwork
+- [ ] Waveform player for audio
 - [ ] Comments on a moment or a time range, with replies and resolving
 - [ ] Versions with instant A/B switching at the same position
 - [ ] Revision count and final approval
@@ -31,7 +32,7 @@ cd backend
 This starts a temporary PostgreSQL for you, and its data is deleted when you stop the app. To keep your data, use Docker instead:
 
 ```bash
-cp .env.example .env           # then set DB_PASSWORD
+cp .env.example .env           # then set both passwords
 docker compose up -d
 cd backend
 ./mvnw spring-boot:run
