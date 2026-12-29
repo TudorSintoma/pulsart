@@ -265,4 +265,30 @@ class ApiIntegrationTests {
 
         mvc.perform(get("/api/shared/" + token)).andExpect(status().isOk());
     }
+
+    // --- versions
+
+    @Test
+    void onlyTheOwnerSeesVersionsNewestFirst() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = JsonPath.read(createCommission(owner, MIX).andReturn().getResponse().getContentAsString(), "$.id");
+        String versions = "/api/commissions/" + id + "/versions";
+        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(0));
+
+        // Straight into the database until uploading exists
+        for (int number = 1; number <= 2; number++) {
+            jdbc.update("""
+                    insert into version (commission_id, number, file_key, file_name, content_type, size_bytes, created_at)
+                    values (?, ?, ?, 'mix.wav', 'audio/wav', 1000, now())""", id, number, UUID.randomUUID().toString());
+        }
+
+        mvc.perform(get(versions).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].number").value(2))
+                .andExpect(jsonPath("$[1].number").value(1))
+                .andExpect(jsonPath("$[0].fileKey").doesNotExist());
+        mvc.perform(get(versions).session(newUser())).andExpect(status().isNotFound());
+        mvc.perform(get(versions)).andExpect(status().isUnauthorized());
+    }
 }
