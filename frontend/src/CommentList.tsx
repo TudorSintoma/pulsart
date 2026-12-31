@@ -10,14 +10,17 @@ export function CommentList({
 }: {
   comments: VersionComment[]
   selectedId?: number | null
-  /** Left out when there is no time to jump to. */
+  /** Left out when there is nothing to show. */
   onSelect?: (comment: VersionComment) => void
 }) {
   const selected = useRef<HTMLLIElement>(null)
+  const clickedId = useRef<number | null>(null)
 
-  // After clicking a marker, make sure its comment can be read
+  // After clicking a marker or a pin, make sure its comment can be read. Someone who clicked
+  // in this list has already read it, and wants to see the picture instead.
   useEffect(() => {
-    selected.current?.scrollIntoView({ block: 'nearest' })
+    if (clickedId.current !== selectedId) selected.current?.scrollIntoView({ block: 'nearest' })
+    clickedId.current = null
   }, [selectedId])
 
   if (!comments.length) return null
@@ -30,9 +33,13 @@ export function CommentList({
             <span className="number" aria-hidden="true">{i + 1}</span>
             <div>
               <p className="about">
-                {comment.startMs !== null && (
-                  <button className="link" disabled={!onSelect} onClick={() => onSelect?.(comment)}>
-                    {formatMoment(comment.startMs, comment.endMs)}
+                {(comment.startMs !== null || comment.pinX !== null) && (
+                  <button className="link" disabled={!onSelect} onClick={() => {
+                    clickedId.current = comment.id
+                    onSelect?.(comment)
+                  }}>
+                    {comment.startMs === null ? 'Show pin' : formatMoment(comment.startMs, comment.endMs)}
+                    {comment.startMs !== null && comment.pinX !== null && ', with pin'}
                   </button>
                 )}
                 <b>{comment.authorName}</b> {new Date(comment.createdAt).toLocaleString()}

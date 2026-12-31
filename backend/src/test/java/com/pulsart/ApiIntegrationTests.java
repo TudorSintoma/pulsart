@@ -573,4 +573,41 @@ class ApiIntegrationTests {
         }
         mvc.perform(get(ofCreative).session(owner)).andExpect(jsonPath("$.length()").value(1));
     }
+
+    @Test
+    void artworkAndVideoCommentsCanHaveAPin() throws Exception {
+        MockHttpSession owner = newUser();
+        String artwork = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
+        String video = clientComments(newToken(owner, commissionWithVersion(owner, "VIDEO")), 1);
+
+        // The corners belong to the picture too
+        addComment(artwork, """
+                {"authorName": "Mihai", "text": "Logo is cut off", "pinX": 0, "pinY": 100}""")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.pinX").value(0.0))
+                .andExpect(jsonPath("$.pinY").value(100.0));
+        addComment(video, MOMENT.replace("102000", "102000, \"pinX\": 30.25, \"pinY\": 60.5"))
+                .andExpect(status().isCreated());
+        mvc.perform(get(video))
+                .andExpect(jsonPath("$[0].startMs").value(102000))
+                .andExpect(jsonPath("$[0].pinX").value(30.25))
+                .andExpect(jsonPath("$[0].pinY").value(60.5));
+    }
+
+    @Test
+    void wrongPinsAreRejected() throws Exception {
+        MockHttpSession owner = newUser();
+        String artwork = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
+        String audio = clientComments(newToken(owner, commissionWithVersion(owner, "AUDIO")), 1);
+
+        for (String pin : new String[]{"\"pinX\": 100.1, \"pinY\": 5", "\"pinX\": 5, \"pinY\": -0.1",
+                "\"pinX\": 5", "\"pinY\": 5", "\"pinX\": \"NaN\", \"pinY\": 5"}) {
+            addComment(artwork, "{\"authorName\": \"Mihai\", \"text\": \"Here\", " + pin + "}")
+                    .andExpect(status().isBadRequest());
+        }
+        addComment(audio, MOMENT.replace("102000", "102000, \"pinX\": 5, \"pinY\": 5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Audio cannot have a pin"));
+        mvc.perform(get(artwork)).andExpect(jsonPath("$.length()").value(0));
+    }
 }

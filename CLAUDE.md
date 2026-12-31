@@ -6,14 +6,14 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 
 Read this first, and update it whenever a piece is finished.
 
-- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3).
+- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3), timed comments (step 4a).
 - **Next, to finish the MVP, in this order:**
-  - [x] Step 4a: comments with a moment or a time range, and the list (branch `comments`, not merged yet)
+  - [x] Step 4a: comments with a moment or a time range, and the list
     - [x] `comment` table (V5)
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
     - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
-  - [ ] Step 4b (next): pins for artwork and video
-  - [ ] Step 4c: priority, then the custom order
+  - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`; branch `pins`, not merged yet)
+  - [ ] Step 4c (next): priority, then the custom order
   - [ ] Step 4d: commission status, revision counting and approval
   - [ ] Step 5: put it online
 - **After the MVP:** A/B switching, replies and resolving, releases.
@@ -29,6 +29,8 @@ Decisions:
 - Redis for sessions and login rate limiting comes in step 5, when the app goes online.
 - Comments (step 4): on audio and video for one moment or a time range; on artwork and video as a pin at a point in the picture. A video comment can have both a time and a pin.
 - Comments stay on the version they were written on. For now only clients write them. Audio and video comments need a time, artwork comments cannot have one.
+- A pin is saved in percent of the picture, so `Picture` keeps its box exactly as big as the image or video, without black bars. A pin is optional. On a video it belongs to the moment or section of its comment and only shows during it.
+- `useDraft` holds the rules for a half-written comment. Text or a pin holds the moment, and without both it follows the player again.
 - The client drags across the timeline to select a section, and a click still jumps. Nobody should have to play a section to select it.
 - Comments are the main feature, so the creative reviews them in their own `CommentsPanel`. `VersionsPanel` only has files and upload.
 - All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.

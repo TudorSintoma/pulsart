@@ -1,19 +1,17 @@
 import type { VersionComment } from './api'
 import { formatMoment } from './formatTime'
 
-/** The time a new comment will get, while someone is still writing it. */
-export type Draft = { startMs: number; endMs: number | null }
-
 /** The numbered comments above the timeline, each at its own time. A range also gets a bar. */
 export function Markers({
   comments,
-  draft,
+  draftMs,
   durationMs,
   selectedId,
   onSelect,
 }: {
   comments: VersionComment[]
-  draft: Draft | null
+  /** Where the comment starts that someone is writing now. */
+  draftMs: number | null
   durationMs: number
   selectedId: number | null
   onSelect: (comment: VersionComment) => void
@@ -43,7 +41,7 @@ export function Markers({
           </div>
         )
       })}
-      {draft && <i style={{ left: `${percent(draft.startMs)}%` }} />}
+      {draftMs !== null && <i style={{ left: `${percent(draftMs)}%` }} />}
     </div>
   )
 }

@@ -42,9 +42,10 @@ class CommentService {
         Commission commission = shareLinks.findSharedCommission(token);
         Version version = versions.findVersion(commission.getId(), versionNumber);
         checkTime(commission.getType(), request.getStartMs(), request.getEndMs());
+        checkPin(commission.getType(), request.getPinX(), request.getPinY());
 
         Comment comment = new Comment(version.getId(), request.getAuthorName().strip(), request.getText().strip(),
-                request.getStartMs(), request.getEndMs());
+                request.getStartMs(), request.getEndMs(), request.getPinX(), request.getPinY());
         return new CommentDTO(comments.save(comment));
     }
 
@@ -68,6 +69,16 @@ class CommentService {
         }
         if (endMs != null && endMs <= startMs) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The end must be after the start");
+        }
+    }
+
+    /** A pin is optional, but audio has no picture to put it on. */
+    private static void checkPin(Commission.Type type, Double pinX, Double pinY) {
+        if ((pinX == null) != (pinY == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The pin is not complete");
+        }
+        if (pinX != null && type == Commission.Type.AUDIO) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Audio cannot have a pin");
         }
     }
 }
