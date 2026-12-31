@@ -11,7 +11,8 @@
 - [x] Private client links, no account needed
 - [x] File upload for audio, video and artwork
 - [x] Waveform player for audio, and a timeline for video
-- [ ] Comments on a moment or a time range, with replies and resolving
+- [x] Comments on a moment or a time range, without an account
+- [ ] Replies and resolving
 - [ ] Versions with instant A/B switching at the same position
 - [ ] Revision count and final approval
 - [ ] Video, using the same comment system

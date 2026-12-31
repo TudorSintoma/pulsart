@@ -17,7 +17,7 @@ body, h1, h2, p, ul, figure, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
 h1, h2 { line-height: 1.15; letter-spacing: -0.02em; text-wrap: balance; }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; border: 0; background: none; }
 button:disabled { opacity: 0.6; cursor: default; }
 :focus-visible { outline: 2px solid var(--calm); outline-offset: 2px; }
@@ -29,7 +29,8 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 .card { padding: 1.5rem; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--panel); }
 label { display: grid; gap: 0.35rem; color: var(--muted); font-size: 0.9rem; }
-input, select {
+textarea { resize: vertical; }
+input, select, textarea {
   width: 100%;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
@@ -97,14 +98,14 @@ input, select {
 .status.in_review { color: var(--pulse); }
 .status.approved { color: var(--calm); }
 
-/* Panels of a commission: versions and private links */
-.share, .versions { grid-column: 1 / -1; display: grid; gap: 1rem; justify-items: start; padding-top: 1.1rem; border-top: 1px solid var(--line); }
-.share ul, .versions ul, .versions figure, .new-link { width: 100%; }
-.share li, .versions li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; font-size: 0.9rem; }
-.share li .link, .versions li .link { flex: none; }
+/* Panels of a commission: versions, comments and private links */
+.share, .versions, .comments-panel { grid-column: 1 / -1; display: grid; gap: 1rem; justify-items: start; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.share ul, .version-list, .versions .player, .comments-panel .player, .new-link { width: 100%; }
+.share li, .version-list li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; font-size: 0.9rem; }
+.share li .link, .version-list li .link { flex: none; }
 .link[aria-expanded='true'], .link[aria-pressed='true'] { color: var(--pulse); }
-.versions li > span { overflow-wrap: anywhere; }
-.versions li b { color: var(--calm); }
+.version-list li > span { overflow-wrap: anywhere; }
+.version-list li b { color: var(--calm); }
 .upload { display: grid; gap: 0.6rem; width: 100%; }
 .upload progress { width: 100%; height: 0.5rem; accent-color: var(--pulse); }
 .upload input { max-width: 26rem; }
@@ -118,6 +119,7 @@ input, select {
 .timeline .line { position: absolute; inset: calc(50% - 3px) 0; border-radius: 3px; background: var(--wave); }
 .timeline { --wave: #53635c; }
 .timeline > .played { --wave: var(--calm); }
+.timeline .section { position: absolute; inset: 0 auto 0 0; background: #ff6a4538; }
 .timeline .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--pulse); }
 .timeline input {
   position: absolute;
@@ -131,6 +133,17 @@ input, select {
   cursor: pointer;
   touch-action: pan-y;
 }
+/* Dragging sideways selects, and a finger moving up or down still scrolls the page */
+.selector { position: absolute; inset: 0; cursor: text; touch-action: pan-y; user-select: none; }
+/* The part you can grab is wider than the line, and lies outside the section, so short ones work too */
+.selector .edge { position: absolute; top: 0; bottom: 0; width: 1.25rem; cursor: ew-resize; }
+.selector .edge.start { transform: translateX(-100%); border-right: 3px solid var(--pulse); }
+.selector .edge.end { border-left: 3px solid var(--pulse); }
+.selector .edge::after { content: ''; position: absolute; top: 50%; width: 0.65rem; height: 1.5rem; margin-top: -0.75rem; background: var(--pulse); }
+.selector .edge.start::after { right: 0; border-radius: 0.35rem 0 0 0.35rem; }
+.selector .edge.end::after { left: 0; border-radius: 0 0.35rem 0.35rem 0; }
+.hint { margin-top: 0.35rem; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+
 /* A thumb of 1px, so a click lands exactly where the mouse is */
 .timeline input::-webkit-slider-thumb { width: 1px; height: 100%; appearance: none; }
 .timeline input::-moz-range-thumb { width: 1px; height: 100%; border: 0; background: none; }
@@ -142,7 +155,38 @@ input, select {
 .controls .time { font-variant-numeric: tabular-nums; }
 .volume { display: flex; gap: 0.6rem; align-items: center; margin-left: auto; }
 .volume input { width: 7rem; padding: 0; border: 0; background: none; accent-color: var(--calm); }
-.player figcaption { margin-top: 0.5rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.player .file-name { margin-top: 0.5rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+
+/* Comments: numbered markers above the timeline, and the same numbers in the list */
+.markers { position: relative; height: 1.9rem; }
+.markers button, .markers i { position: absolute; top: 0; width: 1.4rem; height: 1.4rem; margin-left: -0.7rem; border-radius: 50%; }
+.markers button { background: var(--text); color: var(--ink); font-size: 0.75rem; font-weight: 700; line-height: 1.4rem; }
+.markers button:hover, .markers button:focus-visible, .markers .selected button { z-index: 1; background: var(--pulse); }
+.markers i { border: 2px dashed var(--pulse); pointer-events: none; }
+.markers .range { position: absolute; bottom: 0.15rem; height: 0.25rem; border-radius: 0.25rem; background: var(--text); opacity: 0.6; }
+.markers .selected .range { background: var(--pulse); opacity: 1; }
+
+.player > p { margin-top: 1rem; }
+.comment-form { display: grid; gap: 0.9rem; justify-items: start; margin-top: 1.25rem; }
+.comment-form label { width: 100%; }
+.comment-form input { max-width: 18rem; }
+.comment-form .link { margin: -0.6rem 0 0 -0.4rem; font-size: 0.9rem; }
+
+/* In the creative's panel, a song stays in view while they go through a long list */
+.comments-panel .audio .stage { position: sticky; top: 0; z-index: 2; padding: 0.5rem 0; background: var(--panel); }
+.comments-panel .audio .comments li { scroll-margin-top: 14rem; }
+.version-picker { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-left: -0.4rem; }
+.version-picker .link { min-width: 2.75rem; }
+
+.comments { display: grid; gap: 0.25rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.comments li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem; border-radius: 0.6rem; }
+.comments li.selected { background: #ff6a4518; }
+.comments .number { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--text); color: var(--ink); font-size: 0.75rem; font-weight: 700; line-height: 1.4rem; text-align: center; }
+.comments .selected .number { background: var(--pulse); }
+.comments .about { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.comments .about b { color: var(--text); }
+.comments .about .link { margin: -0.4rem 0.35rem -0.4rem -0.4rem; color: var(--pulse); font-variant-numeric: tabular-nums; }
+.comments .text, .shared .comments .text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .new-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: end; }
 
 /* What a client sees */

@@ -442,4 +442,135 @@ class ApiIntegrationTests {
                         {"fileKey": "%s", "fileName": "file", "contentType": "%s", "waveform": %s}"""
                         .formatted(fileKey, contentType, waveform)));
     }
+
+    // --- comments
+
+    private static final String MOMENT = """
+            {"authorName": "Mihai", "text": "Snare is too loud", "startMs": 102000}""";
+
+    /** Creates a commission with one version and returns its id. */
+    private int commissionWithVersion(MockHttpSession owner, String type) throws Exception {
+        int id = JsonPath.read(createCommission(owner, MIX.replace("AUDIO", type))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        addVersion(id, 1);
+        return id;
+    }
+
+    /** Straight into the database, because these tests are not about uploading. */
+    private void addVersion(int commissionId, int number) {
+        jdbc.update("""
+                insert into version (commission_id, number, file_key, file_name, content_type, size_bytes, created_at)
+                values (?, ?, ?, 'file', 'any', 1000, now())""", commissionId, number, UUID.randomUUID().toString());
+    }
+
+    private String newToken(MockHttpSession owner, int commissionId) throws Exception {
+        return JsonPath.read(createLink(owner, "/api/commissions/" + commissionId + "/share-links"), "$.token");
+    }
+
+    private static String clientComments(String token, int version) {
+        return "/api/shared/" + token + "/versions/" + version + "/comments";
+    }
+
+    /** Without a session, like a client. */
+    private ResultActions addComment(String address, String json) throws Exception {
+        return mvc.perform(post(address).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @Test
+    void clientsCommentWithoutAnAccountAndTheCreativeSeesItInTimeOrder() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String comments = clientComments(newToken(owner, id), 1);
+
+        addComment(comments, MOMENT)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.authorName").value("Mihai"))
+                .andExpect(jsonPath("$.startMs").value(102000))
+                .andExpect(jsonPath("$.endMs").isEmpty());
+        addComment(comments, """
+                {"authorName": " Ioana ", "text": " Vocals too quiet ", "startMs": 10000, "endMs": 15000}""")
+                .andExpect(status().isCreated());
+
+        for (ResultActions list : new ResultActions[]{
+                mvc.perform(get(comments)),
+                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").session(owner))}) {
+            list.andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].authorName").value("Ioana"))
+                    .andExpect(jsonPath("$[0].text").value("Vocals too quiet"))
+                    .andExpect(jsonPath("$[0].endMs").value(15000))
+                    .andExpect(jsonPath("$[1].text").value("Snare is too loud"));
+        }
+    }
+
+    @Test
+    void invalidCommentsAreRejectedWithAReadableMessage() throws Exception {
+        MockHttpSession owner = newUser();
+        String comments = clientComments(newToken(owner, commissionWithVersion(owner, "VIDEO")), 1);
+
+        addComment(comments, MOMENT.replace("102000", "102000, \"endMs\": 102000"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("The end must be after the start"));
+        addComment(comments, """
+                {"authorName": "Mihai", "text": "No time", "endMs": 5000}""")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Choose a moment for your comment"));
+        addComment(comments, MOMENT.replace("102000", "-1")).andExpect(status().isBadRequest());
+        addComment(comments, MOMENT.replace("Mihai", " ")).andExpect(status().isBadRequest());
+        addComment(comments, MOMENT.replace("Snare is too loud", " ")).andExpect(status().isBadRequest());
+        addComment(comments, MOMENT.replace("Snare", "a".repeat(2000))).andExpect(status().isBadRequest());
+
+        mvc.perform(get(comments)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void artworkCommentsHaveNoTime() throws Exception {
+        MockHttpSession owner = newUser();
+        String comments = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
+
+        addComment(comments, """
+                {"authorName": "Mihai", "text": "Love the colours"}""").andExpect(status().isCreated());
+        addComment(comments, MOMENT).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void commentsStayOnTheirVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String token = newToken(owner, id);
+        addVersion(id, 2);
+
+        // The client still had v1 open while the creative uploaded v2
+        addComment(clientComments(token, 1), MOMENT).andExpect(status().isCreated());
+
+        mvc.perform(get(clientComments(token, 1))).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(clientComments(token, 2))).andExpect(jsonPath("$.length()").value(0));
+        addComment(clientComments(token, 3), MOMENT).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void onlyTheOwnerAndPeopleWithAWorkingLinkReachComments() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String links = "/api/commissions/" + id + "/share-links";
+        String link = createLink(owner, links);
+        int linkId = JsonPath.read(link, "$.id");
+        String comments = clientComments(JsonPath.read(link, "$.token"), 1);
+        String ofCreative = "/api/commissions/" + id + "/versions/1/comments";
+        addComment(comments, MOMENT).andExpect(status().isCreated());
+
+        mvc.perform(get(ofCreative)).andExpect(status().isUnauthorized());
+        mvc.perform(get(ofCreative).session(newUser())).andExpect(status().isNotFound());
+        mvc.perform(post(comments).contentType(MediaType.APPLICATION_JSON).content(MOMENT))
+                .andExpect(status().isForbidden()); // no CSRF token
+
+        mvc.perform(delete(links + "/" + linkId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+        for (String address : new String[]{comments, clientComments("made-up", 1)}) {
+            mvc.perform(get(address)).andExpect(status().isNotFound());
+            addComment(address, MOMENT)
+                    .andExpect(status().isNotFound())
+                    .andExpect(jsonPath("$.detail").value("This link is not available"));
+        }
+        mvc.perform(get(ofCreative).session(owner)).andExpect(jsonPath("$.length()").value(1));
+    }
 }

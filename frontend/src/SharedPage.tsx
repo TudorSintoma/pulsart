@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, ApiError, type SharedCommission } from './api'
+import { api, ApiError, sharedCommentsPath, type SharedCommission } from './api'
 import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
 import { MediaPlayer } from './MediaPlayer'
@@ -39,6 +39,8 @@ export function SharedPage({ token }: { token: string }) {
                   key={commission.latestVersion.number}
                   type={commission.type}
                   version={commission.latestVersion}
+                  commentsPath={sharedCommentsPath(token, commission.latestVersion.number)}
+                  canComment
                   onExpired={() => api.shared(token).then(setCommission, setError)}
                 />
               </section>

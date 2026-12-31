@@ -38,6 +38,17 @@ export type SharedCommission = NewCommission & {
   latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl' | 'waveform'> | null
 }
 
+export type NewComment = {
+  authorName: string
+  text: string
+  /** In milliseconds. Null for artwork. */
+  startMs: number | null
+  /** Null if the comment is about one moment. */
+  endMs: number | null
+}
+
+export type VersionComment = NewComment & { id: number; createdAt: string }
+
 export class ApiError extends Error {
   readonly status: number
 
@@ -82,6 +93,12 @@ function readProblem(text: string): string {
   }
 }
 
+export const commentsPath = (commissionId: number, versionNumber: number) =>
+  `/commissions/${commissionId}/versions/${versionNumber}/comments`
+
+export const sharedCommentsPath = (token: string, versionNumber: number) =>
+  `/shared/${encodeURIComponent(token)}/versions/${versionNumber}/comments`
+
 export const api = {
   /** The signed-in account, or null for a visitor. */
   async me(): Promise<Account | null> {
@@ -111,6 +128,9 @@ export const api = {
     commissionId: number,
     file: { fileKey: string; fileName: string; contentType: string; waveform: number[] | null },
   ) => request<Version>(`/commissions/${commissionId}/versions`, file),
+  /** The address differs for the creative and the client, see commentsPath and sharedCommentsPath. */
+  comments: (path: string) => request<VersionComment[]>(path),
+  addComment: (path: string, comment: NewComment) => request<VersionComment>(path, comment),
   /** Works without an account: the secret in the link gives access. */
   shared: (token: string) => request<SharedCommission>(`/shared/${encodeURIComponent(token)}`),
 }

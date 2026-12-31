@@ -5,14 +5,18 @@ import {
   type Commission,
   type CommissionType,
 } from './api'
+import { CommentsPanel } from './CommentsPanel'
 import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
 import { SharePanel } from './SharePanel'
 import { VersionsPanel } from './VersionsPanel'
 
+const PANELS = { versions: 'Versions', comments: 'Comments', share: 'Share' }
+type Panel = keyof typeof PANELS
+
 export function Dashboard({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
   const [commissions, setCommissions] = useState<Commission[] | null>(null)
-  const [open, setOpen] = useState<{ id: number; panel: 'versions' | 'share' } | null>(null)
+  const [open, setOpen] = useState<{ id: number; panel: Panel } | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
 
@@ -64,7 +68,7 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
               </span>
               <span className={`status ${c.status.toLowerCase()}`}>{STATUSES[c.status]}</span>
               <div className="panel-buttons">
-                {(['versions', 'share'] as const).map((panel) => {
+                {(Object.keys(PANELS) as Panel[]).map((panel) => {
                   const isOpen = open?.id === c.id && open.panel === panel
                   return (
                     <button
@@ -73,12 +77,13 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
                       aria-expanded={isOpen}
                       onClick={() => setOpen(isOpen ? null : { id: c.id, panel })}
                     >
-                      {panel === 'versions' ? 'Versions' : 'Share'}
+                      {PANELS[panel]}
                     </button>
                   )
                 })}
               </div>
               {open?.id === c.id && open.panel === 'versions' && <VersionsPanel commission={c} />}
+              {open?.id === c.id && open.panel === 'comments' && <CommentsPanel commission={c} />}
               {open?.id === c.id && open.panel === 'share' && <SharePanel commission={c} />}
             </li>
           ))}

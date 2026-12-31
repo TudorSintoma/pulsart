@@ -47,11 +47,16 @@ export function VersionsPanel({ commission }: { commission: Commission }) {
   return (
     <section className="versions" aria-label={`Versions of ${commission.title}`}>
       {selected && (
-        <MediaPlayer key={selected.id} type={commission.type} version={selected} onExpired={load} />
+        <MediaPlayer
+          key={selected.id}
+          type={commission.type}
+          version={selected}
+          onExpired={load}
+        />
       )}
       {versions?.length === 0 && <p>No versions yet. Upload the first one, and your client can open it with their link.</p>}
       {!!versions?.length && (
-        <ul>
+        <ul className="version-list">
           {versions.map((v) => (
             <li key={v.id}>
               <span><b>v{v.number}</b> {v.fileName}, {formatSize(v.sizeBytes)}, {new Date(v.createdAt).toLocaleString()}</span>
