@@ -68,7 +68,8 @@ public class VersionService {
         FileRules.check(commission.getType(), request.getContentType(), size.getAsLong());
 
         Version version = new Version(commissionId, nextNumber(commissionId), fileKey,
-                request.getFileName().strip(), request.getContentType(), size.getAsLong());
+                request.getFileName().strip(), request.getContentType(), size.getAsLong(),
+                toWaveform(commission, request.getWaveform()));
         try {
             return toDTO(versions.saveAndFlush(version));
         } catch (DataIntegrityViolationException e) {
@@ -76,6 +77,14 @@ public class VersionService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This version could not be saved. Please reload and try again", e);
         }
+    }
+
+    /** Only audio has a wave. The browser may leave it out if it could not read the file. */
+    private static int[] toWaveform(Commission commission, List<Integer> numbers) {
+        if (commission.getType() != Commission.Type.AUDIO || numbers == null || numbers.isEmpty()) {
+            return null;
+        }
+        return numbers.stream().mapToInt(Integer::intValue).toArray();
     }
 
     private VersionDTO toDTO(Version version) {

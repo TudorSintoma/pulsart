@@ -1,4 +1,5 @@
 import { api, type Commission, type CommissionType, type Version } from './api'
+import { createWaveform } from './waveform'
 
 /** File extension -> content type. The server checks the same rules again. */
 export const ALLOWED_FILES: Record<CommissionType, Record<string, string>> = {
@@ -20,8 +21,15 @@ export async function uploadVersion(
     throw new Error(`Choose one of these files: ${Object.keys(ALLOWED_FILES[commission.type]).join(', ')}`)
   }
   const { uploadUrl, fileKey } = await api.startUpload(commission.id, { contentType, sizeBytes: file.size })
+  // Measure the wave while the file is on its way, so nobody has to wait twice
+  const waveform = commission.type === 'AUDIO' ? createWaveform(file) : null
   await sendFile(uploadUrl, file, contentType, onProgress, signal)
-  return api.finishUpload(commission.id, { fileKey, fileName: file.name, contentType })
+  return api.finishUpload(commission.id, {
+    fileKey,
+    fileName: file.name,
+    contentType,
+    waveform: await waveform,
+  })
 }
 
 /** Uses XMLHttpRequest, because fetch cannot report upload progress. */

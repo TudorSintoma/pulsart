@@ -36,6 +36,7 @@ export function SharedPage({ token }: { token: string }) {
               <section className="shared-version">
                 <p>Version {commission.latestVersion.number}, uploaded {new Date(commission.latestVersion.createdAt).toLocaleString()}</p>
                 <MediaPlayer
+                  key={commission.latestVersion.number}
                   type={commission.type}
                   version={commission.latestVersion}
                   onExpired={() => api.shared(token).then(setCommission, setError)}

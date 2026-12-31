@@ -108,8 +108,40 @@ input, select {
 .upload { display: grid; gap: 0.6rem; width: 100%; }
 .upload progress { width: 100%; height: 0.5rem; accent-color: var(--pulse); }
 .upload input { max-width: 26rem; }
-.player audio, .player video { display: block; width: 100%; }
 .player video, .player img { max-width: 100%; max-height: 70vh; border-radius: 0.6rem; background: #000; }
+.player video:not([hidden]) { display: block; width: 100%; margin-bottom: 0.75rem; }
+
+.timeline { position: relative; height: 2.75rem; }
+.timeline.wave { height: 6rem; }
+.timeline > .played, .timeline svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.timeline path { stroke: var(--wave); stroke-width: 0.6; }
+.timeline .line { position: absolute; inset: calc(50% - 3px) 0; border-radius: 3px; background: var(--wave); }
+.timeline { --wave: #53635c; }
+.timeline > .played { --wave: var(--calm); }
+.timeline .playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--pulse); }
+.timeline input {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+/* A thumb of 1px, so a click lands exactly where the mouse is */
+.timeline input::-webkit-slider-thumb { width: 1px; height: 100%; appearance: none; }
+.timeline input::-moz-range-thumb { width: 1px; height: 100%; border: 0; background: none; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; margin-top: 0.75rem; }
+.controls .primary { min-width: 5.5rem; }
+.skip { display: flex; }
+.skip button { white-space: nowrap; }
+.controls .time { font-variant-numeric: tabular-nums; }
+.volume { display: flex; gap: 0.6rem; align-items: center; margin-left: auto; }
+.volume input { width: 7rem; padding: 0; border: 0; background: none; accent-color: var(--calm); }
 .player figcaption { margin-top: 0.5rem; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .new-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: end; }
 

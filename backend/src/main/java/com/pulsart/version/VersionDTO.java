@@ -12,6 +12,7 @@ public class VersionDTO {
     private final long sizeBytes;
     private final Instant createdAt;
     private final String fileUrl;
+    private final int[] waveform;
 
     public VersionDTO(Version version, String fileUrl) {
         this.id = version.getId();
@@ -21,6 +22,7 @@ public class VersionDTO {
         this.sizeBytes = version.getSizeBytes();
         this.createdAt = version.getCreatedAt();
         this.fileUrl = fileUrl;
+        this.waveform = version.getWaveform();
     }
 
     public Long getId() {
@@ -49,5 +51,9 @@ public class VersionDTO {
 
     public String getFileUrl() {
         return fileUrl;
+    }
+
+    public int[] getWaveform() {
+        return waveform;
     }
 }
