@@ -41,6 +41,12 @@ public class VersionService {
                 .map(version -> new SharedVersionDTO(version, storage.createDownloadUrl(version.getFileKey())));
     }
 
+    /** For code that has already checked who may see this commission. */
+    public Version findVersion(Long commissionId, int number) {
+        return versions.findByCommissionIdAndNumber(commissionId, number)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found"));
+    }
+
     /** Before the upload: check the file and give permission. Nothing is saved yet. */
     UploadUrlDTO startUpload(Long commissionId, Long creativeId, StartUploadDTO request) {
         Commission commission = findOwnCommission(commissionId, creativeId);
