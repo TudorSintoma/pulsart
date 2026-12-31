@@ -16,12 +16,24 @@ export type Commission = NewCommission & {
   createdAt: string
 }
 
+export type Version = {
+  id: number
+  number: number
+  fileName: string
+  contentType: string
+  sizeBytes: number
+  createdAt: string
+  /** Signed, so it stops working after a while. Ask for the version again to get a new one. */
+  fileUrl: string
+}
+
 export type ShareLink = { id: number; createdAt: string }
 
 /** What a client may see through a private link. */
 export type SharedCommission = NewCommission & {
   creativeName: string
   status: CommissionStatus
+  latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl'> | null
 }
 
 export class ApiError extends Error {
@@ -90,6 +102,11 @@ export const api = {
     request<ShareLink & { token: string }>(`/commissions/${commissionId}/share-links`, {}),
   revokeShareLink: (commissionId: number, id: number) =>
     request<void>(`/commissions/${commissionId}/share-links/${id}`, undefined, 'DELETE'),
+  versions: (commissionId: number) => request<Version[]>(`/commissions/${commissionId}/versions`),
+  startUpload: (commissionId: number, file: { contentType: string; sizeBytes: number }) =>
+    request<{ uploadUrl: string; fileKey: string }>(`/commissions/${commissionId}/versions/upload-url`, file),
+  finishUpload: (commissionId: number, file: { fileKey: string; fileName: string; contentType: string }) =>
+    request<Version>(`/commissions/${commissionId}/versions`, file),
   /** Works without an account: the secret in the link gives access. */
   shared: (token: string) => request<SharedCommission>(`/shared/${encodeURIComponent(token)}`),
 }

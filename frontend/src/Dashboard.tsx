@@ -8,10 +8,11 @@ import {
 import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
 import { SharePanel } from './SharePanel'
+import { VersionsPanel } from './VersionsPanel'
 
 export function Dashboard({ account, onSignedOut }: { account: Account; onSignedOut: () => void }) {
   const [commissions, setCommissions] = useState<Commission[] | null>(null)
-  const [sharingId, setSharingId] = useState<number | null>(null)
+  const [open, setOpen] = useState<{ id: number; panel: 'versions' | 'share' } | null>(null)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
 
@@ -54,7 +55,7 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
           {commissions?.map((c) => (
             <li key={c.id} className="card">
               <span className="type">{TYPES[c.type]}</span>
-              <div>
+              <div className="commission-name">
                 <h2>{c.title}</h2>
                 <p>for {c.clientName}</p>
               </div>
@@ -62,14 +63,23 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
                 {c.revisionsIncluded} {c.revisionsIncluded === 1 ? 'revision' : 'revisions'}
               </span>
               <span className={`status ${c.status.toLowerCase()}`}>{STATUSES[c.status]}</span>
-              <button
-                className="link"
-                aria-expanded={sharingId === c.id}
-                onClick={() => setSharingId(sharingId === c.id ? null : c.id)}
-              >
-                Share
-              </button>
-              {sharingId === c.id && <SharePanel commission={c} />}
+              <div className="panel-buttons">
+                {(['versions', 'share'] as const).map((panel) => {
+                  const isOpen = open?.id === c.id && open.panel === panel
+                  return (
+                    <button
+                      key={panel}
+                      className="link"
+                      aria-expanded={isOpen}
+                      onClick={() => setOpen(isOpen ? null : { id: c.id, panel })}
+                    >
+                      {panel === 'versions' ? 'Versions' : 'Share'}
+                    </button>
+                  )
+                })}
+              </div>
+              {open?.id === c.id && open.panel === 'versions' && <VersionsPanel commission={c} />}
+              {open?.id === c.id && open.panel === 'share' && <SharePanel commission={c} />}
             </li>
           ))}
         </ul>

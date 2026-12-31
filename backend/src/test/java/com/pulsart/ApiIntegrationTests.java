@@ -2,6 +2,7 @@ package com.pulsart;
 
 import com.jayway.jsonpath.JsonPath;
 import com.pulsart.account.AccountRepository;
+import com.pulsart.storage.FileStorage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,14 +11,18 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.OptionalLong;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,6 +47,9 @@ class ApiIntegrationTests {
     private AccountRepository accounts;
     @Autowired
     private JdbcTemplate jdbc;
+    /** The real class, but a test can decide what findSize answers. So no storage has to run. */
+    @MockitoSpyBean
+    private FileStorage storage;
 
     private static String newEmail() {
         return UUID.randomUUID() + "@example.com";
@@ -88,6 +96,35 @@ class ApiIntegrationTests {
         return mvc.perform(post(shareLinks).with(csrf()).session(session))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+    }
+
+    /** Creates an audio commission and returns the address of its versions. */
+    private String versionsOfNewCommission(MockHttpSession session) throws Exception {
+        String created = createCommission(session, MIX).andReturn().getResponse().getContentAsString();
+        int id = JsonPath.read(created, "$.id");
+        return "/api/commissions/" + id + "/versions";
+    }
+
+    private ResultActions startUpload(MockHttpSession session, String versions, String contentType, long size)
+            throws Exception {
+        return mvc.perform(post(versions + "/upload-url").with(csrf()).session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"contentType": "%s", "sizeBytes": %d}""".formatted(contentType, size)));
+    }
+
+    private ResultActions finishUpload(MockHttpSession session, String versions, String fileKey) throws Exception {
+        return mvc.perform(post(versions).with(csrf()).session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"fileKey": "%s", "fileName": "mix.wav", "contentType": "audio/wav"}""".formatted(fileKey)));
+    }
+
+    private String newFileKey(MockHttpSession session, String versions) throws Exception {
+        String started = startUpload(session, versions, "audio/wav", 1000)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(started, "$.fileKey");
     }
 
     // --- accounts
@@ -264,5 +301,111 @@ class ApiIntegrationTests {
         mvc.perform(delete(linksOfOther + "/" + id).with(csrf()).session(other)).andExpect(status().isNotFound());
 
         mvc.perform(get("/api/shared/" + token)).andExpect(status().isOk());
+    }
+
+    // --- versions
+
+    @Test
+    void onlyTheOwnerSeesVersionsNewestFirst() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = JsonPath.read(createCommission(owner, MIX).andReturn().getResponse().getContentAsString(), "$.id");
+        String versions = "/api/commissions/" + id + "/versions";
+        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(0));
+
+        // Straight into the database, because this test is only about the list
+        for (int number = 1; number <= 2; number++) {
+            jdbc.update("""
+                    insert into version (commission_id, number, file_key, file_name, content_type, size_bytes, created_at)
+                    values (?, ?, ?, 'mix.wav', 'audio/wav', 1000, now())""", id, number, UUID.randomUUID().toString());
+        }
+
+        mvc.perform(get(versions).session(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].number").value(2))
+                .andExpect(jsonPath("$[1].number").value(1))
+                .andExpect(jsonPath("$[0].fileKey").doesNotExist());
+        mvc.perform(get(versions).session(newUser())).andExpect(status().isNotFound());
+        mvc.perform(get(versions)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aFinishedUploadBecomesTheNextVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        String versions = versionsOfNewCommission(owner);
+
+        for (int number = 1; number <= 2; number++) {
+            String fileKey = newFileKey(owner, versions);
+            doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+
+            finishUpload(owner, versions, fileKey)
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.number").value(number))
+                    .andExpect(jsonPath("$.sizeBytes").value(1000));
+            // Clicking twice must not create another version
+            finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
+        }
+        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    @Test
+    void aFileThatNeverArrivedIsNotSaved() throws Exception {
+        MockHttpSession owner = newUser();
+        String versions = versionsOfNewCommission(owner);
+        String fileKey = newFileKey(owner, versions);
+        doReturn(OptionalLong.empty()).when(storage).findSize(fileKey);
+
+        finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
+
+        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void onlyAllowedFilesGetAnUploadUrl() throws Exception {
+        MockHttpSession owner = newUser();
+        String versions = versionsOfNewCommission(owner);
+        long maximum = 500L * 1024 * 1024;
+
+        startUpload(owner, versions, "audio/mpeg", maximum).andExpect(status().isOk());
+        startUpload(owner, versions, "audio/mpeg", maximum + 1)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Audio must be WAV, MP3 or FLAC, up to 500 MB"));
+        startUpload(owner, versions, "video/mp4", 1000).andExpect(status().isBadRequest());
+        startUpload(owner, versions, "audio/wav", 0).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void uploadsStayInsideTheOwnersCommission() throws Exception {
+        MockHttpSession owner = newUser();
+        MockHttpSession other = newUser();
+        String versions = versionsOfNewCommission(owner);
+        String fileKey = newFileKey(owner, versions);
+        doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+
+        startUpload(other, versions, "audio/wav", 1000).andExpect(status().isNotFound());
+        finishUpload(other, versions, fileKey).andExpect(status().isNotFound());
+        // Nor by saving someone else's file in a commission of their own
+        finishUpload(other, versionsOfNewCommission(other), fileKey).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void clientsGetTheLatestVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        String versions = versionsOfNewCommission(owner);
+        String token = JsonPath.read(createLink(owner, versions.replace("/versions", "/share-links")), "$.token");
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.latestVersion").isEmpty());
+
+        String fileKey = null;
+        for (int number = 1; number <= 2; number++) {
+            fileKey = newFileKey(owner, versions);
+            doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+            finishUpload(owner, versions, fileKey).andExpect(status().isCreated());
+        }
+
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(jsonPath("$.latestVersion.number").value(2))
+                .andExpect(jsonPath("$.latestVersion.fileUrl").value(containsString(fileKey)))
+                .andExpect(jsonPath("$.latestVersion.id").doesNotExist());
     }
 }

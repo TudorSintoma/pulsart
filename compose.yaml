@@ -1,4 +1,4 @@
-# Development database. Port 5433 avoids clashing with a PostgreSQL installed on your machine.
+# Development database and file storage. Port 5433 avoids clashing with a PostgreSQL installed on your machine.
 services:
   db:
     image: postgres:18
@@ -10,5 +10,19 @@ services:
       - "127.0.0.1:5433:5432"
     volumes:
       - db:/var/lib/postgresql
+
+  # Speaks the same API as Amazon S3. Creates the user and the bucket when it starts.
+  storage:
+    image: chrislusf/seaweedfs:4.59
+    command: mini -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: pulsart
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?Set STORAGE_SECRET_KEY in .env}
+      S3_BUCKET: pulsart
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - storage:/data
 volumes:
   db:
+  storage:

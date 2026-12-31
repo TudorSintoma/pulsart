@@ -1,0 +1,101 @@
+package com.pulsart.version;
+
+import com.pulsart.commission.Commission;
+import com.pulsart.commission.CommissionRepository;
+import com.pulsart.storage.FileStorage;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.UUID;
+
+/** The steps of an upload. The file itself goes from the browser straight to the storage. */
+@Service
+public class VersionService {
+
+    private final VersionRepository versions;
+    private final CommissionRepository commissions;
+    private final FileStorage storage;
+
+    VersionService(VersionRepository versions, CommissionRepository commissions, FileStorage storage) {
+        this.versions = versions;
+        this.commissions = commissions;
+        this.storage = storage;
+    }
+
+    /** Newest first. */
+    List<VersionDTO> list(Long commissionId, Long creativeId) {
+        findOwnCommission(commissionId, creativeId);
+        return versions.findByCommissionIdOrderByNumberDesc(commissionId).stream()
+                .map(this::toDTO)
+                .toList();
+    }
+
+    /** For a client whose share link has already been checked. Empty before the first upload. */
+    public Optional<SharedVersionDTO> findLatestForClient(Long commissionId) {
+        return versions.findFirstByCommissionIdOrderByNumberDesc(commissionId)
+                .map(version -> new SharedVersionDTO(version, storage.createDownloadUrl(version.getFileKey())));
+    }
+
+    /** Before the upload: check the file and give permission. Nothing is saved yet. */
+    UploadUrlDTO startUpload(Long commissionId, Long creativeId, StartUploadDTO request) {
+        Commission commission = findOwnCommission(commissionId, creativeId);
+        FileRules.check(commission.getType(), request.getContentType(), request.getSizeBytes());
+
+        String fileKey = keyPrefix(commissionId) + UUID.randomUUID()
+                + "." + FileRules.extension(request.getContentType());
+        String uploadUrl = storage.createUploadUrl(fileKey, request.getContentType(), request.getSizeBytes());
+        return new UploadUrlDTO(uploadUrl, fileKey);
+    }
+
+    /** After the upload: make sure the file arrived, then save it as the next version. */
+    VersionDTO finishUpload(Long commissionId, Long creativeId, FinishUploadDTO request) {
+        Commission commission = findOwnCommission(commissionId, creativeId);
+        String fileKey = request.getFileKey();
+        if (!fileKey.startsWith(keyPrefix(commissionId))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This file belongs to another commission");
+        }
+
+        // Ask the storage instead of believing the browser
+        OptionalLong size = storage.findSize(fileKey);
+        if (size.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The file has not arrived. Please upload it again");
+        }
+        FileRules.check(commission.getType(), request.getContentType(), size.getAsLong());
+
+        Version version = new Version(commissionId, nextNumber(commissionId), fileKey,
+                request.getFileName().strip(), request.getContentType(), size.getAsLong());
+        try {
+            return toDTO(versions.saveAndFlush(version));
+        } catch (DataIntegrityViolationException e) {
+            // The unique constraints decide, so the same file or number can never be saved twice
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This version could not be saved. Please reload and try again", e);
+        }
+    }
+
+    private VersionDTO toDTO(Version version) {
+        return new VersionDTO(version, storage.createDownloadUrl(version.getFileKey()));
+    }
+
+    private int nextNumber(Long commissionId) {
+        Optional<Version> latest = versions.findFirstByCommissionIdOrderByNumberDesc(commissionId);
+        if (latest.isEmpty()) {
+            return 1;
+        }
+        return latest.get().getNumber() + 1;
+    }
+
+    private static String keyPrefix(Long commissionId) {
+        return "commissions/" + commissionId + "/";
+    }
+
+    private Commission findOwnCommission(Long commissionId, Long creativeId) {
+        return commissions.findByIdAndCreativeId(commissionId, creativeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commission not found"));
+    }
+}

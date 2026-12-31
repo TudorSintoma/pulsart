@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, ApiError, type SharedCommission } from './api'
 import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
+import { MediaPlayer } from './MediaPlayer'
 
 /** What a client sees after opening a private link. No account involved. */
 export function SharedPage({ token }: { token: string }) {
@@ -31,6 +32,18 @@ export function SharedPage({ token }: { token: string }) {
           <>
             <p>{commission.creativeName} shared this with {commission.clientName}</p>
             <h1>{commission.title}</h1>
+            {commission.latestVersion ? (
+              <section className="shared-version">
+                <p>Version {commission.latestVersion.number}, uploaded {new Date(commission.latestVersion.createdAt).toLocaleString()}</p>
+                <MediaPlayer
+                  type={commission.type}
+                  version={commission.latestVersion}
+                  onExpired={() => api.shared(token).then(setCommission, setError)}
+                />
+              </section>
+            ) : (
+              <p>Nothing to play yet. Open this link again when {commission.creativeName} has uploaded a file.</p>
+            )}
             <dl className="card">
               <div>
                 <dt>Type</dt>
