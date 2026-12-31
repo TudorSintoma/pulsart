@@ -6,10 +6,12 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 
 Read this first, and update it whenever a piece is finished.
 
-- **Done:** accounts, commissions, private client links (step 1, merged).
-- **Done, not merged yet:** step 2, file upload and playing (branch `file-upload`), and step 3, waveform and video timeline (branch `waveform`, built on `file-upload`).
+- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3).
 - **Next, to finish the MVP, in this order:**
-  - [ ] Step 4a: comments with a moment or a time range, and the list
+  - [ ] Step 4a: comments with a moment or a time range, and the list (now, on the branch `comments`)
+    - [x] `comment` table (V5)
+    - [ ] Entity, repository, DTOs and endpoints for the creative and the client
+    - [ ] Markers on the timeline, and the list
   - [ ] Step 4b: pins for artwork and video
   - [ ] Step 4c: priority, then the custom order
   - [ ] Step 5: put it online
