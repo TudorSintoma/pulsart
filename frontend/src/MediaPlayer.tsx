@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, type SyntheticEvent } from 'react'
-import type { CommissionType } from './api'
-import { formatTime } from './formatTime'
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { api, type CommissionType, type NewComment, type VersionComment } from './api'
+import { CommentForm } from './CommentForm'
+import { CommentList } from './CommentList'
+import { formatMoment, formatTime } from './formatTime'
+import { Markers, type Draft } from './Markers'
+import type { Section } from './SectionSelector'
 import { Timeline } from './Timeline'
 
 /** How far the skip buttons and the arrow keys jump, in seconds. */
@@ -8,19 +12,51 @@ const SKIP_SECONDS = 5
 
 type PlayableVersion = { fileName: string; fileUrl: string; waveform: number[] | null }
 
-/** Plays or shows one file, for the creative and the client. */
+/** Plays or shows one file, with its comments if there is a commentsPath. */
 export function MediaPlayer({
   type,
   version,
+  commentsPath,
+  canComment = false,
   onExpired,
 }: {
   type: CommissionType
   version: PlayableVersion
+  /** Where the comments of this version are, see api.ts. */
+  commentsPath?: string
+  canComment?: boolean
   /** Should fetch the version again, because the signed URL only works for a limited time. */
   onExpired: () => void
 }) {
   const triedNewUrl = useRef(false)
   const [broken, setBroken] = useState(false)
+  const [comments, setComments] = useState<VersionComment[] | null>(null)
+  const [error, setError] = useState('')
+
+  const loadComments = useCallback(async () => {
+    if (!commentsPath) return
+    await api.comments(commentsPath).then(
+      (loaded) => {
+        setComments(loaded)
+        setError('')
+      },
+      (e: Error) => setError(e.message),
+    )
+  }, [commentsPath])
+
+  // Load them now, and again whenever someone comes back to this tab
+  useEffect(() => {
+    void loadComments()
+    window.addEventListener('focus', loadComments)
+    return () => window.removeEventListener('focus', loadComments)
+  }, [loadComments])
+
+  async function addComment(comment: NewComment) {
+    if (!commentsPath) return
+    await api.addComment(commentsPath, comment)
+    // Ask for the whole list, so it is in the right order and has everyone's comments
+    await loadComments()
+  }
 
   function handleError() {
     if (triedNewUrl.current) {
@@ -31,23 +67,36 @@ export function MediaPlayer({
     }
   }
 
-  if (broken) return <p className="error" role="alert">This file can't be played. Please reload the page.</p>
+  const onAdd = canComment ? addComment : undefined
   return (
-    <figure className="player">
-      {type === 'ARTWORK' ? (
-        <img src={version.fileUrl} alt={version.fileName} onError={handleError} />
-      ) : (
+    <div className={`player ${type.toLowerCase()}`}>
+      {broken && <p className="error" role="alert">This file can't be played. Please reload the page.</p>}
+      {broken && <CommentList comments={comments ?? []} />}
+      {!broken && type === 'ARTWORK' && (
+        <>
+          <img src={version.fileUrl} alt={version.fileName} onError={handleError} />
+          <p className="file-name">{version.fileName}</p>
+          {onAdd && <CommentForm onAdd={onAdd} />}
+          <CommentList comments={comments ?? []} />
+        </>
+      )}
+      {!broken && type !== 'ARTWORK' && (
         <TimedPlayer
           isVideo={type === 'VIDEO'}
           version={version}
+          comments={commentsPath ? (comments ?? []) : undefined}
+          onAdd={onAdd}
           onError={handleError}
           onLoaded={() => {
             triedNewUrl.current = false
           }}
         />
       )}
-      <figcaption>{version.fileName}</figcaption>
-    </figure>
+      {comments?.length === 0 && (
+        <p>{canComment ? 'No comments yet.' : 'No comments yet. Your client can add them with their private link.'}</p>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
   )
 }
 
@@ -55,11 +104,17 @@ export function MediaPlayer({
 function TimedPlayer({
   isVideo,
   version,
+  comments,
+  onAdd,
   onError,
   onLoaded,
 }: {
   isVideo: boolean
   version: PlayableVersion
+  /** Left out where only the file matters. */
+  comments?: VersionComment[]
+  /** Left out for the creative, who only reads comments for now. */
+  onAdd?: (comment: NewComment) => Promise<void>
   onError: () => void
   onLoaded: () => void
 }) {
@@ -68,6 +123,8 @@ function TimedPlayer({
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(1)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
 
   // While playing, read the position before every screen refresh, so the line moves smoothly
   useEffect(() => {
@@ -108,6 +165,17 @@ function TimedPlayer({
     seek(Math.min(duration, Math.max(0, time + direction * SKIP_SECONDS)))
   }
 
+  function selectComment(comment: VersionComment) {
+    setSelectedId(comment.id)
+    if (comment.startMs !== null) seek(comment.startMs / 1000)
+  }
+
+  function changeSection(newSection: Section | null) {
+    setDraft(newSection)
+    // The old highlight would only distract
+    setSelectedId(null)
+  }
+
   function changeVolume(newVolume: number) {
     setVolume(newVolume)
     if (media.current) media.current.volume = newVolume
@@ -121,44 +189,82 @@ function TimedPlayer({
     if (playing) play()
   }
 
+  // What to highlight: the section someone is selecting, or else the one of the comment they clicked
+  const about = draft ?? comments?.find((comment) => comment.id === selectedId)
+  const section: Section | null =
+    about && about.startMs !== null && about.endMs !== null ? { startMs: about.startMs, endMs: about.endMs } : null
+
   return (
     <>
-      {/* A video element plays audio files too, so one element is enough */}
-      <video
-        ref={media}
-        src={version.fileUrl}
-        hidden={!isVideo}
-        preload="metadata"
-        playsInline
-        onClick={togglePlay}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onLoadedMetadata={handleLoaded}
-        onError={onError}
-      />
-      <Timeline time={time} duration={duration} waveform={version.waveform} onSeek={seek} onSkip={skip} />
-      <div className="controls">
-        <button className="primary" disabled={!duration} onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
-        <div className="skip">
-          <button className="link" disabled={!duration} aria-label={`Back ${SKIP_SECONDS} seconds`} onClick={() => skip(-1)}>◀ {SKIP_SECONDS}s</button>
-          <button className="link" disabled={!duration} aria-label={`Forward ${SKIP_SECONDS} seconds`} onClick={() => skip(1)}>{SKIP_SECONDS}s ▶</button>
-        </div>
-        <span className="time">{formatTime(time)} / {formatTime(duration)}</span>
-        <label className="volume">
-          Volume
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.05}
-            value={volume}
-            onChange={(e) => changeVolume(Number(e.currentTarget.value))}
+      <div className="stage">
+        {/* A video element plays audio files too, so one element is enough */}
+        <video
+          ref={media}
+          src={version.fileUrl}
+          hidden={!isVideo}
+          preload="metadata"
+          playsInline
+          onClick={togglePlay}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onLoadedMetadata={handleLoaded}
+          onError={onError}
+        />
+        {comments && (
+          <Markers
+            comments={comments}
+            draft={draft}
+            durationMs={duration * 1000}
+            selectedId={selectedId}
+            onSelect={selectComment}
           />
-        </label>
-        {isVideo && (
-          <button className="link" onClick={() => showFullscreen(media.current)}>Full screen</button>
         )}
+        <Timeline
+          time={time}
+          duration={duration}
+          waveform={version.waveform}
+          section={section}
+          isNewSection={draft !== null}
+          onSeek={seek}
+          onSkip={skip}
+          onSectionChange={onAdd && changeSection}
+        />
+        {onAdd && (
+          <p className="hint">
+            {draft && section ? `Selected ${formatMoment(section.startMs, section.endMs)}` : 'Click to jump. Drag to select a section.'}
+          </p>
+        )}
+        <div className="controls">
+          <button className="primary" disabled={!duration} onClick={togglePlay}>{playing ? 'Pause' : 'Play'}</button>
+          <div className="skip">
+            <button className="link" disabled={!duration} aria-label={`Back ${SKIP_SECONDS} seconds`} onClick={() => skip(-1)}>◀ {SKIP_SECONDS}s</button>
+            <button className="link" disabled={!duration} aria-label={`Forward ${SKIP_SECONDS} seconds`} onClick={() => skip(1)}>{SKIP_SECONDS}s ▶</button>
+          </div>
+          <span className="time">{formatTime(time)} / {formatTime(duration)}</span>
+          <label className="volume">
+            Volume
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={volume}
+              onChange={(e) => changeVolume(Number(e.currentTarget.value))}
+            />
+          </label>
+          {isVideo && (
+            <button className="link" onClick={() => showFullscreen(media.current)}>Full screen</button>
+          )}
+        </div>
+        <p className="file-name">{version.fileName}</p>
       </div>
+      {onAdd && duration > 0 && (
+        <CommentForm
+          time={{ nowMs: Math.round(time * 1000), draft, onDraftChange: setDraft, onPause: () => media.current?.pause() }}
+          onAdd={onAdd}
+        />
+      )}
+      {comments && <CommentList comments={comments} selectedId={selectedId} onSelect={selectComment} />}
     </>
   )
 }

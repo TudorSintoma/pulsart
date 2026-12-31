@@ -8,14 +8,15 @@ Read this first, and update it whenever a piece is finished.
 
 - **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3).
 - **Next, to finish the MVP, in this order:**
-  - [ ] Step 4a: comments with a moment or a time range, and the list (now, on the branch `comments`)
+  - [x] Step 4a: comments with a moment or a time range, and the list (branch `comments`, not merged yet)
     - [x] `comment` table (V5)
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
-    - [ ] Markers on the timeline, and the list
-  - [ ] Step 4b: pins for artwork and video
+    - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
+  - [ ] Step 4b (next): pins for artwork and video
   - [ ] Step 4c: priority, then the custom order
+  - [ ] Step 4d: commission status, revision counting and approval
   - [ ] Step 5: put it online
-- **After the MVP:** A/B switching, revision counting and approval, releases.
+- **After the MVP:** A/B switching, replies and resolving, releases.
 
 Decisions:
 
@@ -28,9 +29,12 @@ Decisions:
 - Redis for sessions and login rate limiting comes in step 5, when the app goes online.
 - Comments (step 4): on audio and video for one moment or a time range; on artwork and video as a pin at a point in the picture. A video comment can have both a time and a pin.
 - Comments stay on the version they were written on. For now only clients write them. Audio and video comments need a time, artwork comments cannot have one.
+- The client drags across the timeline to select a section, and a click still jumps. Nobody should have to play a section to select it.
+- Comments are the main feature, so the creative reviews them in their own `CommentsPanel`. `VersionsPanel` only has files and upload.
 - All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.
 - New versions can be uploaded freely until the client approves one, which approves the whole commission.
-- A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 7).
+- Status moves (step 4d): the creative presses "Ready for review" (in progress to in review), then the client presses "Request changes" (back to in progress, uses one revision) or "Approve". Comments and uploads never change the status. The server checks every move and answers 409 if it is not allowed.
+- A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 4d).
 
 ## Git
 
