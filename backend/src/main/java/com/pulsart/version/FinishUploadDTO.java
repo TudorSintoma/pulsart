@@ -1,7 +1,12 @@
 package com.pulsart.version;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import java.util.List;
 
 /** What the browser sends after an upload. The size is missing on purpose: we ask the storage. */
 public class FinishUploadDTO {
@@ -16,6 +21,12 @@ public class FinishUploadDTO {
 
     @NotBlank(message = "File type is required")
     private String contentType;
+
+    /** Optional. Every number must be from 0 to 100. */
+    @Size(max = 1000, message = "The waveform is too long")
+    private List<@NotNull(message = "The waveform is not valid")
+                 @Min(value = 0, message = "The waveform is not valid")
+                 @Max(value = 100, message = "The waveform is not valid") Integer> waveform;
 
     public String getFileKey() {
         return fileKey;
@@ -39,5 +50,13 @@ public class FinishUploadDTO {
 
     public void setContentType(String contentType) {
         this.contentType = contentType;
+    }
+
+    public List<Integer> getWaveform() {
+        return waveform;
+    }
+
+    public void setWaveform(List<Integer> waveform) {
+        this.waveform = waveform;
     }
 }

@@ -10,7 +10,7 @@
 - [x] Create and list commissions
 - [x] Private client links, no account needed
 - [x] File upload for audio, video and artwork
-- [ ] Waveform player for audio
+- [x] Waveform player for audio, and a timeline for video
 - [ ] Comments on a moment or a time range, with replies and resolving
 - [ ] Versions with instant A/B switching at the same position
 - [ ] Revision count and final approval

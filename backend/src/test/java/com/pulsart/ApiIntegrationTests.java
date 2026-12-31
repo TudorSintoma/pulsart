@@ -408,4 +408,38 @@ class ApiIntegrationTests {
                 .andExpect(jsonPath("$.latestVersion.fileUrl").value(containsString(fileKey)))
                 .andExpect(jsonPath("$.latestVersion.id").doesNotExist());
     }
+
+    @Test
+    void theWaveformIsSavedForAudioOnly() throws Exception {
+        MockHttpSession owner = newUser();
+        String video = createCommission(owner, MIX.replace("AUDIO", "VIDEO")).andReturn().getResponse().getContentAsString();
+        int videoId = JsonPath.read(video, "$.id");
+
+        saveWithWaveform(owner, versionsOfNewCommission(owner), "audio/wav", "[0, 55, 100]")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.waveform[1]").value(55))
+                .andExpect(jsonPath("$.waveform.length()").value(3));
+        saveWithWaveform(owner, "/api/commissions/" + videoId + "/versions", "video/mp4", "[0, 55, 100]")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.waveform").isEmpty());
+
+        String tooLong = "[" + "1,".repeat(1000) + "1]";
+        for (String wrong : new String[]{"[101]", "[-1]", "[null]", tooLong}) {
+            saveWithWaveform(owner, versionsOfNewCommission(owner), "audio/wav", wrong)
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
+    private ResultActions saveWithWaveform(MockHttpSession session, String versions, String contentType,
+                                           String waveform) throws Exception {
+        String started = startUpload(session, versions, contentType, 1000)
+                .andReturn().getResponse().getContentAsString();
+        String fileKey = JsonPath.read(started, "$.fileKey");
+        doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+        return mvc.perform(post(versions).with(csrf()).session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"fileKey": "%s", "fileName": "file", "contentType": "%s", "waveform": %s}"""
+                        .formatted(fileKey, contentType, waveform)));
+    }
 }

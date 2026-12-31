@@ -21,18 +21,21 @@ public class Version {
     private String contentType;
     private long sizeBytes;
     private Instant createdAt;
+    private int[] waveform;
 
     protected Version() {
         // for JPA
     }
 
-    Version(Long commissionId, int number, String fileKey, String fileName, String contentType, long sizeBytes) {
+    Version(Long commissionId, int number, String fileKey, String fileName, String contentType, long sizeBytes,
+            int[] waveform) {
         this.commissionId = commissionId;
         this.number = number;
         this.fileKey = fileKey;
         this.fileName = fileName;
         this.contentType = contentType;
         this.sizeBytes = sizeBytes;
+        this.waveform = waveform;
         this.createdAt = Instant.now();
     }
 
@@ -67,5 +70,10 @@ public class Version {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    /** Null if there is no wave to draw. */
+    public int[] getWaveform() {
+        return waveform;
     }
 }

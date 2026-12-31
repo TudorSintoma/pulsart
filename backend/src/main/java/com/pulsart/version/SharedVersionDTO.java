@@ -9,12 +9,14 @@ public class SharedVersionDTO {
     private final String fileName;
     private final Instant createdAt;
     private final String fileUrl;
+    private final int[] waveform;
 
     public SharedVersionDTO(Version version, String fileUrl) {
         this.number = version.getNumber();
         this.fileName = version.getFileName();
         this.createdAt = version.getCreatedAt();
         this.fileUrl = fileUrl;
+        this.waveform = version.getWaveform();
     }
 
     public int getNumber() {
@@ -31,5 +33,9 @@ public class SharedVersionDTO {
 
     public String getFileUrl() {
         return fileUrl;
+    }
+
+    public int[] getWaveform() {
+        return waveform;
     }
 }

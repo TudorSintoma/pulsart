@@ -25,6 +25,8 @@ export type Version = {
   createdAt: string
   /** Signed, so it stops working after a while. Ask for the version again to get a new one. */
   fileUrl: string
+  /** Loudness from 0 to 100, for drawing the wave. Null if there is none. */
+  waveform: number[] | null
 }
 
 export type ShareLink = { id: number; createdAt: string }
@@ -33,7 +35,7 @@ export type ShareLink = { id: number; createdAt: string }
 export type SharedCommission = NewCommission & {
   creativeName: string
   status: CommissionStatus
-  latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl'> | null
+  latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl' | 'waveform'> | null
 }
 
 export class ApiError extends Error {
@@ -105,8 +107,10 @@ export const api = {
   versions: (commissionId: number) => request<Version[]>(`/commissions/${commissionId}/versions`),
   startUpload: (commissionId: number, file: { contentType: string; sizeBytes: number }) =>
     request<{ uploadUrl: string; fileKey: string }>(`/commissions/${commissionId}/versions/upload-url`, file),
-  finishUpload: (commissionId: number, file: { fileKey: string; fileName: string; contentType: string }) =>
-    request<Version>(`/commissions/${commissionId}/versions`, file),
+  finishUpload: (
+    commissionId: number,
+    file: { fileKey: string; fileName: string; contentType: string; waveform: number[] | null },
+  ) => request<Version>(`/commissions/${commissionId}/versions`, file),
   /** Works without an account: the secret in the link gives access. */
   shared: (token: string) => request<SharedCommission>(`/shared/${encodeURIComponent(token)}`),
 }

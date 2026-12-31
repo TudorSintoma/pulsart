@@ -7,21 +7,21 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 Read this first, and update it whenever a piece is finished.
 
 - **Done:** accounts, commissions, private client links (step 1, merged).
-- **Now:** step 2, file upload for audio, video and artwork, on the branch `file-upload`.
-  - [x] `version` table (V3), entity, repository, `VersionDTO`, `GET /api/commissions/{id}/versions`
-  - [x] Storage: `StorageConfig` and `FileStorage` (S3 API), SeaweedFS in `compose.yaml`
-  - [x] `POST .../versions/upload-url`: checks owner, type and size, returns a signed upload URL (`VersionService`, `FileRules`)
-  - [x] `POST .../versions`: confirms the file with `FileStorage.findSize`, then saves the next version
-  - [x] Upload screen with progress (`VersionsPanel`, `upload.ts`)
-  - [x] Play a version (`MediaPlayer`), for the creative and through the client link
-- **Next, to finish the MVP:** step 3 waveform player for audio, step 4 timed comments, step 5 put it online.
-- **After the MVP:** A/B switching, revision counting and approval, artwork pins, releases.
+- **Done, not merged yet:** step 2, file upload and playing (branch `file-upload`), and step 3, waveform and video timeline (branch `waveform`, built on `file-upload`).
+- **Next, to finish the MVP, in this order:**
+  - [ ] Step 4a: comments with a moment or a time range, and the list
+  - [ ] Step 4b: pins for artwork and video
+  - [ ] Step 4c: priority, then the custom order
+  - [ ] Step 5: put it online
+- **After the MVP:** A/B switching, revision counting and approval, releases.
 
 Decisions:
 
 - The browser sends files straight to storage with a signed URL. They never pass through our server.
 - Allowed files by commission type: audio WAV, MP3, FLAC up to 500 MB; video MP4 up to 2 GB; artwork PNG, JPEG up to 50 MB. The server makes up the file key.
 - A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
+- The wave of an audio file is measured once, in the creative's browser during upload (`waveform.ts`), and saved with the version as 400 numbers from 0 to 100. It is null for video, artwork, files over 200 MB and files the browser cannot read, and then `Timeline` draws a plain line.
+- `MediaPlayer` uses one `<video>` element for audio too, with our own buttons, so comment markers can work the same way on both.
 - Local storage is SeaweedFS. Online it will be Cloudflare R2, through settings only.
 - Redis for sessions and login rate limiting comes in step 5, when the app goes online.
 - Comments (step 4): on audio and video for one moment or a time range; on artwork and video as a pin at a point in the picture. A video comment can have both a time and a pin.
