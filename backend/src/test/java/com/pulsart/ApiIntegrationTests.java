@@ -18,6 +18,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.OptionalLong;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -385,5 +386,26 @@ class ApiIntegrationTests {
         finishUpload(other, versions, fileKey).andExpect(status().isNotFound());
         // Nor by saving someone else's file in a commission of their own
         finishUpload(other, versionsOfNewCommission(other), fileKey).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void clientsGetTheLatestVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        String versions = versionsOfNewCommission(owner);
+        String token = JsonPath.read(createLink(owner, versions.replace("/versions", "/share-links")), "$.token");
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.latestVersion").isEmpty());
+
+        String fileKey = null;
+        for (int number = 1; number <= 2; number++) {
+            fileKey = newFileKey(owner, versions);
+            doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+            finishUpload(owner, versions, fileKey).andExpect(status().isCreated());
+        }
+
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(jsonPath("$.latestVersion.number").value(2))
+                .andExpect(jsonPath("$.latestVersion.fileUrl").value(containsString(fileKey)))
+                .andExpect(jsonPath("$.latestVersion.id").doesNotExist());
     }
 }

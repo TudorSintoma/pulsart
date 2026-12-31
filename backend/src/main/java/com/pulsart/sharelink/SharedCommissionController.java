@@ -4,6 +4,8 @@ import com.pulsart.account.Account;
 import com.pulsart.account.AccountRepository;
 import com.pulsart.commission.Commission;
 import com.pulsart.commission.CommissionRepository;
+import com.pulsart.version.SharedVersionDTO;
+import com.pulsart.version.VersionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,12 +19,14 @@ class SharedCommissionController {
     private final ShareLinkRepository links;
     private final CommissionRepository commissions;
     private final AccountRepository accounts;
+    private final VersionService versions;
 
     SharedCommissionController(ShareLinkRepository links, CommissionRepository commissions,
-                               AccountRepository accounts) {
+                               AccountRepository accounts, VersionService versions) {
         this.links = links;
         this.commissions = commissions;
         this.accounts = accounts;
+        this.versions = versions;
     }
 
     /** Wrong and switched-off links get the same answer, so guessing reveals nothing. */
@@ -34,6 +38,7 @@ class SharedCommissionController {
         // Foreign keys guarantee that both exist
         Commission commission = commissions.findById(link.getCommissionId()).orElseThrow();
         Account creative = accounts.findById(commission.getCreativeId()).orElseThrow();
-        return new SharedCommissionDTO(commission, creative);
+        SharedVersionDTO latestVersion = versions.findLatestForClient(commission.getId()).orElse(null);
+        return new SharedCommissionDTO(commission, creative, latestVersion);
     }
 }

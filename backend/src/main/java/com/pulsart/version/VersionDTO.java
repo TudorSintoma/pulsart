@@ -2,7 +2,7 @@ package com.pulsart.version;
 
 import java.time.Instant;
 
-/** What the browser gets to see of a version. Leaves out the file key, because it is not needed there. */
+/** What the creative gets to see of a version. The file URL is signed and only works for a limited time. */
 public class VersionDTO {
 
     private final Long id;
@@ -11,14 +11,16 @@ public class VersionDTO {
     private final String contentType;
     private final long sizeBytes;
     private final Instant createdAt;
+    private final String fileUrl;
 
-    public VersionDTO(Version version) {
+    public VersionDTO(Version version, String fileUrl) {
         this.id = version.getId();
         this.number = version.getNumber();
         this.fileName = version.getFileName();
         this.contentType = version.getContentType();
         this.sizeBytes = version.getSizeBytes();
         this.createdAt = version.getCreatedAt();
+        this.fileUrl = fileUrl;
     }
 
     public Long getId() {
@@ -43,5 +45,9 @@ public class VersionDTO {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public String getFileUrl() {
+        return fileUrl;
     }
 }

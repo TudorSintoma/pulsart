@@ -27,9 +27,7 @@ class VersionController {
 
     @GetMapping
     List<VersionDTO> list(@PathVariable Long commissionId, @AuthenticationPrincipal CurrentUser user) {
-        return versions.list(commissionId, user.getId()).stream()
-                .map(VersionDTO::new)
-                .toList();
+        return versions.list(commissionId, user.getId());
     }
 
     /** Step 1 of an upload: "May I upload this file?" */
@@ -44,6 +42,6 @@ class VersionController {
     @ResponseStatus(HttpStatus.CREATED)
     VersionDTO finishUpload(@PathVariable Long commissionId, @Valid @RequestBody FinishUploadDTO request,
                             @AuthenticationPrincipal CurrentUser user) {
-        return new VersionDTO(versions.finishUpload(commissionId, user.getId(), request));
+        return versions.finishUpload(commissionId, user.getId(), request);
     }
 }

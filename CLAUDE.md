@@ -12,9 +12,10 @@ Read this first, and update it whenever a piece is finished.
   - [x] Storage: `StorageConfig` and `FileStorage` (S3 API), SeaweedFS in `compose.yaml`
   - [x] `POST .../versions/upload-url`: checks owner, type and size, returns a signed upload URL (`VersionService`, `FileRules`)
   - [x] `POST .../versions`: confirms the file with `FileStorage.findSize`, then saves the next version
-  - [ ] Upload screen with progress
-  - [ ] Play the latest version, for the creative and through the client link
-- **Next:** step 3, waveform player for audio.
+  - [x] Upload screen with progress (`VersionsPanel`, `upload.ts`)
+  - [x] Play a version (`MediaPlayer`), for the creative and through the client link
+- **Next, to finish the MVP:** step 3 waveform player for audio, step 4 timed comments, step 5 put it online.
+- **After the MVP:** A/B switching, revision counting and approval, artwork pins, releases.
 
 Decisions:
 
@@ -23,6 +24,8 @@ Decisions:
 - A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
 - Local storage is SeaweedFS. Online it will be Cloudflare R2, through settings only.
 - Redis for sessions and login rate limiting comes in step 5, when the app goes online.
+- Comments (step 4): on audio and video for one moment or a time range; on artwork and video as a pin at a point in the picture. A video comment can have both a time and a pin.
+- All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.
 - New versions can be uploaded freely until the client approves one, which approves the whole commission.
 - A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 7).
 

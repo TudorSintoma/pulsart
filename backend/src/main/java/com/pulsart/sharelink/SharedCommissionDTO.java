@@ -2,6 +2,7 @@ package com.pulsart.sharelink;
 
 import com.pulsart.account.Account;
 import com.pulsart.commission.Commission;
+import com.pulsart.version.SharedVersionDTO;
 
 /** Only what a client needs to see, so no ids and no email address. */
 public class SharedCommissionDTO {
@@ -12,14 +13,17 @@ public class SharedCommissionDTO {
     private final Commission.Type type;
     private final Commission.Status status;
     private final int revisionsIncluded;
+    private final SharedVersionDTO latestVersion;
 
-    public SharedCommissionDTO(Commission commission, Account creative) {
+    /** latestVersion is null before the first upload. */
+    public SharedCommissionDTO(Commission commission, Account creative, SharedVersionDTO latestVersion) {
         this.title = commission.getTitle();
         this.clientName = commission.getClientName();
         this.creativeName = creative.getDisplayName();
         this.type = commission.getType();
         this.status = commission.getStatus();
         this.revisionsIncluded = commission.getRevisionsIncluded();
+        this.latestVersion = latestVersion;
     }
 
     public String getTitle() {
@@ -44,5 +48,9 @@ public class SharedCommissionDTO {
 
     public int getRevisionsIncluded() {
         return revisionsIncluded;
+    }
+
+    public SharedVersionDTO getLatestVersion() {
+        return latestVersion;
     }
 }

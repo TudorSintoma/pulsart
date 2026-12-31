@@ -28,9 +28,17 @@ public class VersionService {
     }
 
     /** Newest first. */
-    List<Version> list(Long commissionId, Long creativeId) {
+    List<VersionDTO> list(Long commissionId, Long creativeId) {
         findOwnCommission(commissionId, creativeId);
-        return versions.findByCommissionIdOrderByNumberDesc(commissionId);
+        return versions.findByCommissionIdOrderByNumberDesc(commissionId).stream()
+                .map(this::toDTO)
+                .toList();
+    }
+
+    /** For a client whose share link has already been checked. Empty before the first upload. */
+    public Optional<SharedVersionDTO> findLatestForClient(Long commissionId) {
+        return versions.findFirstByCommissionIdOrderByNumberDesc(commissionId)
+                .map(version -> new SharedVersionDTO(version, storage.createDownloadUrl(version.getFileKey())));
     }
 
     /** Before the upload: check the file and give permission. Nothing is saved yet. */
@@ -45,7 +53,7 @@ public class VersionService {
     }
 
     /** After the upload: make sure the file arrived, then save it as the next version. */
-    Version finishUpload(Long commissionId, Long creativeId, FinishUploadDTO request) {
+    VersionDTO finishUpload(Long commissionId, Long creativeId, FinishUploadDTO request) {
         Commission commission = findOwnCommission(commissionId, creativeId);
         String fileKey = request.getFileKey();
         if (!fileKey.startsWith(keyPrefix(commissionId))) {
@@ -62,12 +70,16 @@ public class VersionService {
         Version version = new Version(commissionId, nextNumber(commissionId), fileKey,
                 request.getFileName().strip(), request.getContentType(), size.getAsLong());
         try {
-            return versions.saveAndFlush(version);
+            return toDTO(versions.saveAndFlush(version));
         } catch (DataIntegrityViolationException e) {
             // The unique constraints decide, so the same file or number can never be saved twice
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This version could not be saved. Please reload and try again", e);
         }
+    }
+
+    private VersionDTO toDTO(Version version) {
+        return new VersionDTO(version, storage.createDownloadUrl(version.getFileKey()));
     }
 
     private int nextNumber(Long commissionId) {
