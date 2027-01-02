@@ -16,14 +16,23 @@ import org.springframework.web.bind.annotation.RestController;
 class AuthController {
 
     private final AccountService accounts;
+    private final InviteCode inviteCode;
 
-    AuthController(AccountService accounts) {
+    AuthController(AccountService accounts, InviteCode inviteCode) {
         this.accounts = accounts;
+        this.inviteCode = inviteCode;
     }
 
+    @GetMapping("/signup")
+    SignUpOptionsDTO signUpOptions() {
+        return new SignUpOptionsDTO(inviteCode.isRequired());
+    }
+
+    /** Checks the code first, so strangers cannot find out which emails have an account. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
     AccountDTO signUp(@Valid @RequestBody SignUpDTO request) {
+        inviteCode.check(request.getInviteCode());
         return new AccountDTO(accounts.signUp(request.getEmail(), request.getDisplayName(), request.getPassword()));
     }
 

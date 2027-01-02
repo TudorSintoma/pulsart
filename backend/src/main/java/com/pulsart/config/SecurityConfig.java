@@ -30,7 +30,7 @@ public class SecurityConfig {
         return http
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/signup").permitAll()
+                        .requestMatchers("/api/auth/signup").permitAll()
                         // Clients have no account: the secret in the link is checked instead
                         .requestMatchers(HttpMethod.GET, "/api/shared/*", "/api/shared/*/versions/*/comments").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/shared/*/versions/*/comments",

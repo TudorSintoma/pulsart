@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, ApiError, type Account } from './api'
 import { Logo } from './Logo'
 
@@ -6,7 +6,13 @@ export function AuthPage({ onSignedIn }: { onSignedIn: (account: Account) => voi
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [inviteRequired, setInviteRequired] = useState(false)
   const isSignUp = mode === 'signup'
+
+  useEffect(() => {
+    // If this fails, logging in still works, and the server checks the code anyway
+    api.signUpOptions().then((options) => setInviteRequired(options.inviteRequired), () => {})
+  }, [])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -20,6 +26,7 @@ export function AuthPage({ onSignedIn }: { onSignedIn: (account: Account) => voi
           email: field('email'),
           displayName: field('displayName'),
           password: field('password'),
+          inviteCode: inviteRequired ? field('inviteCode') : null,
         })
       }
       await api.login(field('email'), field('password'))
@@ -65,6 +72,13 @@ export function AuthPage({ onSignedIn }: { onSignedIn: (account: Account) => voi
           />
           {isSignUp && <small>At least 10 characters</small>}
         </label>
+        {isSignUp && inviteRequired && (
+          <label>
+            Invite code
+            <input name="inviteCode" autoComplete="off" required />
+            <small>Pulsart is in a private test. Ask the person who told you about it for the code.</small>
+          </label>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="primary" disabled={busy}>{isSignUp ? 'Create account' : 'Log in'}</button>
         <button

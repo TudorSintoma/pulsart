@@ -21,6 +21,9 @@ public class SignUpDTO {
     @Size(min = 10, message = "Password needs at least 10 characters")
     private String password;
 
+    /** Only needed when the settings have one, see InviteCode. */
+    private String inviteCode;
+
     public String getEmail() {
         return email;
     }
@@ -43,5 +46,13 @@ public class SignUpDTO {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public String getInviteCode() {
+        return inviteCode;
+    }
+
+    public void setInviteCode(String inviteCode) {
+        this.inviteCode = inviteCode;
     }
 }

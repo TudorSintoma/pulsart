@@ -148,6 +148,11 @@ class ApiIntegrationTests {
     }
 
     @Test
+    void withoutACodeInTheSettingsSigningUpIsOpen() throws Exception {
+        mvc.perform(get("/api/auth/signup")).andExpect(jsonPath("$.inviteRequired").value(false));
+    }
+
+    @Test
     void sameEmailCannotSignUpTwiceEvenWithDifferentCase() throws Exception {
         String email = newEmail();
         signUp(email, PASSWORD).andExpect(status().isCreated());
@@ -418,6 +423,12 @@ class ApiIntegrationTests {
                 .andExpect(jsonPath("$.detail").value("Audio must be WAV, MP3 or FLAC, up to 500 MB"));
         startUpload(owner, versions, "video/mp4", 1000).andExpect(status().isBadRequest());
         startUpload(owner, versions, "audio/wav", 0).andExpect(status().isBadRequest());
+
+        String videos = "/api/commissions/" + commissionWithVersion(owner, "VIDEO") + "/versions";
+        startUpload(owner, videos, "video/mp4", maximum).andExpect(status().isOk());
+        startUpload(owner, videos, "video/mp4", maximum + 1)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Video must be MP4, up to 500 MB"));
     }
 
     @Test
