@@ -46,6 +46,8 @@ function sendFile(
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', url)
     xhr.setRequestHeader('Content-Type', contentType)
+    // Part of what the server signed: never replace a file that is already there
+    xhr.setRequestHeader('If-None-Match', '*')
     xhr.upload.onprogress = (e) => onProgress(Math.round((e.loaded / e.total) * 100))
     xhr.onload = () => (xhr.status === 200 ? resolve() : failed())
     xhr.onerror = failed

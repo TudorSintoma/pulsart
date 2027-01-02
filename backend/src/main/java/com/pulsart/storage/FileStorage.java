@@ -33,13 +33,18 @@ public class FileStorage {
         this.bucket = bucket;
     }
 
-    /** A temporary URL that accepts one file, with exactly this key, type and size. */
+    /**
+     * A temporary URL that accepts one file, with exactly this key, type and size.
+     * It works only once: ifNoneMatch("*") means "only if there is no file with this key yet".
+     * So nobody can replace a version after it was saved or approved.
+     */
     public String createUploadUrl(String key, String contentType, long sizeBytes) {
         PutObjectRequest upload = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(key)
                 .contentType(contentType)
                 .contentLength(sizeBytes)
+                .ifNoneMatch("*")
                 .build();
         PutObjectPresignRequest request = PutObjectPresignRequest.builder()
                 .signatureDuration(UPLOAD_TIME)

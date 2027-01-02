@@ -15,13 +15,14 @@ class FileStorageTests {
     private final FileStorage storage = new FileStorage(config.s3Client(), config.s3Presigner(), "pulsart");
 
     @Test
-    void uploadUrlIsForOneFileAndExpires() {
+    void uploadUrlIsForOneNewFileAndExpires() {
         String url = storage.createUploadUrl("commissions/1/mix.wav", "audio/wav", 1000);
 
         assertTrue(url.startsWith("http://localhost:8333/pulsart/commissions/1/mix.wav?"));
         assertTrue(url.contains("X-Amz-Expires=900"));
-        // The storage refuses the upload if the type or the size differs from what we signed
-        assertTrue(url.contains("X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost"));
+        // The storage refuses the upload if one of these differs from what we signed.
+        // if-none-match is what stops a second upload from replacing the first.
+        assertTrue(url.contains("X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match"));
     }
 
     @Test

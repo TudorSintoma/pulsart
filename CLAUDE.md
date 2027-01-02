@@ -6,33 +6,38 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 
 Read this first, and update it whenever a piece is finished.
 
-- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3), timed comments (step 4a), pins (step 4b).
+- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3), comments with time, pins and priority, review and approval (step 4).
 - **Next, to finish the MVP, in this order:**
   - [x] Step 4a: comments with a moment or a time range, and the list
     - [x] `comment` table (V5)
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
     - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
   - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`)
-  - [x] Step 4c: priority (branch `priority`, not merged yet)
+  - [x] Step 4c: priority
     - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
     - [x] Backend: clients can send a `priority` with a comment, and both lists return it
     - [x] Screen: choose it in `CommentForm`, show and sort by it in `CommentList`
-  - [x] Step 4d (branch `commission-status`, which includes `priority`, not merged yet): commission status, revision counting and approval
+  - [x] Step 4d: commission status, revision counting and approval
     - [x] The allowed moves, in `Commission`
     - [x] `revisions_used` on `commission` (V8), and the endpoints in the `review` package: `POST /api/commissions/{id}/ready-for-review`, `POST /api/shared/{token}/versions/{number}/request-changes` and `.../approve`
     - [x] Buttons: "Ready for review" in `VersionsPanel`, "Approve" and "Request changes" in `ReviewPanel` (client only)
-  - [ ] Step 5 (next): put it online
+  - [ ] Step 5 (now): put it online
+    - [x] An upload URL works only once, so nobody can replace an approved file (branch `upload-once`, not merged yet)
+    - [ ] Sessions in PostgreSQL
+    - [ ] Limits on login attempts and on comments through a link
+    - [ ] One Docker image with the frontend inside the backend, then Render, Neon and R2. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
+    - [ ] Password reset, once there is a domain
 - **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
 Decisions:
 
-- The browser sends files straight to storage with a signed URL. They never pass through our server.
+- The browser sends files straight to storage with a signed URL. They never pass through our server. The URL is signed with `If-None-Match: *`, so the storage refuses a second upload (412).
 - Allowed files by commission type: audio WAV, MP3, FLAC up to 500 MB; video MP4 up to 2 GB; artwork PNG, JPEG up to 50 MB. The server makes up the file key.
 - A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
 - The wave of an audio file is measured once, in the creative's browser during upload (`waveform.ts`), and saved with the version as 400 numbers from 0 to 100. It is null for video, artwork, files over 200 MB and files the browser cannot read, and then `Timeline` draws a plain line.
 - `MediaPlayer` uses one `<video>` element for audio too, with our own buttons, so comment markers can work the same way on both.
 - Local storage is SeaweedFS. Online it will be Cloudflare R2, through settings only.
-- Redis for sessions and login rate limiting comes in step 5, when the app goes online.
+- Sessions are stored in PostgreSQL, because free Render sleeps and would log everyone out. Limits are counted in memory. Redis only when there is more than one server.
 - Comments (step 4): on audio and video for one moment or a time range; on artwork and video as a pin at a point in the picture. A video comment can have both a time and a pin.
 - Comments stay on the version they were written on. For now only clients write them. Audio and video comments need a time, artwork comments cannot have one.
 - A pin is saved in percent of the picture, so `Picture` keeps its box exactly as big as the image or video, without black bars. A pin is optional. On a video it belongs to the moment or section of its comment and only shows during it.
