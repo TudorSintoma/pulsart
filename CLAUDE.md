@@ -22,11 +22,12 @@ Read this first, and update it whenever a piece is finished.
     - [x] `revisions_used` on `commission` (V8), and the endpoints in the `review` package: `POST /api/commissions/{id}/ready-for-review`, `POST /api/shared/{token}/versions/{number}/request-changes` and `.../approve`
     - [x] Buttons: "Ready for review" in `VersionsPanel`, "Approve" and "Request changes" in `ReviewPanel` (client only)
   - [ ] Step 5 (now): put it online
-    - [x] An upload URL works only once, so nobody can replace an approved file (branch `upload-once`, not merged yet)
-    - [ ] Sessions in PostgreSQL
+    - [x] An upload URL works only once, so nobody can replace an approved file
+    - [x] Sessions in PostgreSQL (V9, Spring Session, `SessionConfig`; branch `sessions`, not merged yet)
+    - [ ] Invite code for sign-up, and videos up to 500 MB during the test with three creators
     - [ ] Limits on login attempts and on comments through a link
     - [ ] One Docker image with the frontend inside the backend, then Render, Neon and R2. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
-    - [ ] Password reset, once there is a domain
+    - [ ] After the test: password reset and a domain
 - **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
 Decisions:
