@@ -6,16 +6,17 @@ Feedback on audio and video for creatives and their clients. See `README.md` for
 
 Read this first, and update it whenever a piece is finished.
 
-- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3), timed comments (step 4a).
+- **Done and merged:** accounts, commissions, private client links (step 1), file upload and playing (step 2), waveform and video timeline (step 3), timed comments (step 4a), pins (step 4b).
 - **Next, to finish the MVP, in this order:**
   - [x] Step 4a: comments with a moment or a time range, and the list
     - [x] `comment` table (V5)
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
     - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
-  - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`; branch `pins`, not merged yet)
+  - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`)
   - [ ] Step 4c (now): priority, then the custom order
     - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
-    - [ ] Priority in the backend, then on the screen
+    - [x] Backend: clients can send a `priority` with a comment, and both lists return it
+    - [ ] Screen: choose it in `CommentForm`, show it in `CommentList`
     - [ ] Custom order
   - [ ] Step 4d: commission status, revision counting and approval
   - [ ] Step 5: put it online
@@ -39,6 +40,7 @@ Decisions:
 - All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.
 - New versions can be uploaded freely until the client approves one, which approves the whole commission.
 - Status moves (step 4d): the creative presses "Ready for review" (in progress to in review), then the client presses "Request changes" (back to in progress, uses one revision) or "Approve". Comments and uploads never change the status. The server checks every move and answers 409 if it is not allowed.
+- "Ready for review" is refused until the commission has a version, because the client would have nothing to review.
 - A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 4d).
 
 ## Git

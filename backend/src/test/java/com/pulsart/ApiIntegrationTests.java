@@ -610,4 +610,30 @@ class ApiIntegrationTests {
                 .andExpect(jsonPath("$.detail").value("Audio cannot have a pin"));
         mvc.perform(get(artwork)).andExpect(jsonPath("$.length()").value(0));
     }
+
+    @Test
+    void clientsCanGiveACommentAPriority() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String comments = clientComments(newToken(owner, id), 1);
+
+        // Left out or empty means normal
+        addComment(comments, MOMENT).andExpect(status().isCreated()).andExpect(jsonPath("$.priority").value("NORMAL"));
+        addComment(comments, MOMENT.replace("102000", "103000, \"priority\": null"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.priority").value("NORMAL"));
+        addComment(comments, MOMENT.replace("102000", "104000, \"priority\": \"LOW\"")).andExpect(status().isCreated());
+        addComment(comments, MOMENT.replace("102000", "105000, \"priority\": \"HIGH\"")).andExpect(status().isCreated());
+        addComment(comments, MOMENT.replace("102000", "106000, \"priority\": \"URGENT\""))
+                .andExpect(status().isBadRequest());
+
+        for (ResultActions list : new ResultActions[]{
+                mvc.perform(get(comments)),
+                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").session(owner))}) {
+            list.andExpect(jsonPath("$.length()").value(4))
+                    .andExpect(jsonPath("$[1].priority").value("NORMAL"))
+                    .andExpect(jsonPath("$[2].priority").value("LOW"))
+                    .andExpect(jsonPath("$[3].priority").value("HIGH"));
+        }
+    }
 }
