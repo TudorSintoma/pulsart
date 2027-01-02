@@ -13,17 +13,16 @@ Read this first, and update it whenever a piece is finished.
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
     - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
   - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`)
-  - [ ] Step 4c (now): priority, then the custom order
+  - [x] Step 4c: priority (branch `priority`, not merged yet)
     - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
     - [x] Backend: clients can send a `priority` with a comment, and both lists return it
-    - [x] Screen: choose it in `CommentForm`, show and sort by it in `CommentList` (branch `priority`, not merged yet)
-    - [ ] Custom order
-  - [ ] Step 4d: commission status, revision counting and approval
-    - [x] The allowed moves, in `Commission`. Nothing calls them yet
-    - [ ] Count used revisions, and the endpoints for the creative and the client
+    - [x] Screen: choose it in `CommentForm`, show and sort by it in `CommentList`
+  - [ ] Step 4d (now, branch `commission-status`, which includes `priority`): commission status, revision counting and approval
+    - [x] The allowed moves, in `Commission`
+    - [x] `revisions_used` on `commission` (V8), and the endpoints in the `review` package: `POST /api/commissions/{id}/ready-for-review`, `POST /api/shared/{token}/versions/{number}/request-changes` and `.../approve`
     - [ ] Buttons on both screens
   - [ ] Step 5: put it online
-- **After the MVP:** A/B switching, replies and resolving, releases.
+- **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
 Decisions:
 
@@ -40,11 +39,13 @@ Decisions:
 - `useDraft` holds the rules for a half-written comment. Text or a pin holds the moment, and without both it follows the player again.
 - The client drags across the timeline to select a section, and a click still jumps. Nobody should have to play a section to select it.
 - Comments are the main feature, so the creative reviews them in their own `CommentsPanel`. `VersionsPanel` only has files and upload.
-- All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.
-- Sorting by time or priority is not saved, so everyone sorts their own view. The numbers never change with the order, so they keep matching the markers and pins. Only the custom order will be saved.
+- All comments of a version also appear together in one list for the creative. It can be sorted by time or by priority. A custom order comes after the MVP.
+- Sorting by time or priority is not saved, so everyone sorts their own view. The numbers never change with the order, so they keep matching the markers and pins.
 - New versions can be uploaded freely until the client approves one, which approves the whole commission.
 - Status moves (step 4d): the creative presses "Ready for review" (in progress to in review), then the client presses "Request changes" (back to in progress, uses one revision) or "Approve". Comments and uploads never change the status. The server checks every move and answers 409 if it is not allowed.
 - "Ready for review" is refused until the commission has a version, because the client would have nothing to review.
+- Clients only decide about the latest version, so nobody approves one they have not seen. After the approval nothing can be uploaded, so the approved version stays the latest.
+- Every move and every finished upload locks its commission (`findLocked...`), so two at the same moment cannot both count.
 - A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 4d).
 
 ## Git
@@ -67,7 +68,7 @@ Decisions:
 
 ## Code rules
 
-- Group backend code by feature (`account`, `commission`, `sharelink`, `version`, `comment`, `storage`).
+- Group backend code by feature (`account`, `commission`, `sharelink`, `version`, `comment`, `review`, `storage`).
 - Write request and response bodies as normal `...DTO` classes in their own files, not as records.
 - Never edit a migration that is already on `main`. Add a new one.
 - Every query for a creative's data includes the owner. Someone else's data answers 404.

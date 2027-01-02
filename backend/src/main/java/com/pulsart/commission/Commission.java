@@ -29,6 +29,7 @@ public class Commission {
     @Enumerated(EnumType.STRING)
     private Status status;
     private int revisionsIncluded;
+    private int revisionsUsed;
     private Instant createdAt;
 
     protected Commission() {
@@ -46,17 +47,18 @@ public class Commission {
     }
 
     /** The creative: "Ready for review". */
-    void markReadyForReview() {
+    public void markReadyForReview() {
         move(Status.IN_PROGRESS, Status.IN_REVIEW);
     }
 
-    /** The client: "Request changes". */
-    void requestChanges() {
+    /** The client: "Request changes". Uses one revision, also when none are left. */
+    public void requestChanges() {
         move(Status.IN_REVIEW, Status.IN_PROGRESS);
+        revisionsUsed++;
     }
 
     /** The client: "Approve". Nothing leads out of APPROVED, so this is final. */
-    void approve() {
+    public void approve() {
         move(Status.IN_REVIEW, Status.APPROVED);
     }
 
@@ -95,6 +97,10 @@ public class Commission {
 
     public int getRevisionsIncluded() {
         return revisionsIncluded;
+    }
+
+    public int getRevisionsUsed() {
+        return revisionsUsed;
     }
 
     public Instant getCreatedAt() {

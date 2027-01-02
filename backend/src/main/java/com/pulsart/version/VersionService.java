@@ -6,6 +6,7 @@ import com.pulsart.storage.FileStorage;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -47,9 +48,17 @@ public class VersionService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found"));
     }
 
+    /** For code that has already checked who may see this commission. 0 before the first upload. */
+    public int findLatestNumber(Long commissionId) {
+        return versions.findFirstByCommissionIdOrderByNumberDesc(commissionId)
+                .map(Version::getNumber)
+                .orElse(0);
+    }
+
     /** Before the upload: check the file and give permission. Nothing is saved yet. */
     UploadUrlDTO startUpload(Long commissionId, Long creativeId, StartUploadDTO request) {
         Commission commission = findOwnCommission(commissionId, creativeId);
+        checkNotApproved(commission);
         FileRules.check(commission.getType(), request.getContentType(), request.getSizeBytes());
 
         String fileKey = keyPrefix(commissionId) + UUID.randomUUID()
@@ -58,9 +67,15 @@ public class VersionService {
         return new UploadUrlDTO(uploadUrl, fileKey);
     }
 
-    /** After the upload: make sure the file arrived, then save it as the next version. */
+    /**
+     * After the upload: make sure the file arrived, then save it as the next version.
+     * The lock makes the client's approval wait, so a new version never slips in behind it.
+     */
+    @Transactional
     VersionDTO finishUpload(Long commissionId, Long creativeId, FinishUploadDTO request) {
-        Commission commission = findOwnCommission(commissionId, creativeId);
+        Commission commission = commissions.findLockedByIdAndCreativeId(commissionId, creativeId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Commission not found"));
+        checkNotApproved(commission);
         String fileKey = request.getFileKey();
         if (!fileKey.startsWith(keyPrefix(commissionId))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "This file belongs to another commission");
@@ -73,7 +88,7 @@ public class VersionService {
         }
         FileRules.check(commission.getType(), request.getContentType(), size.getAsLong());
 
-        Version version = new Version(commissionId, nextNumber(commissionId), fileKey,
+        Version version = new Version(commissionId, findLatestNumber(commissionId) + 1, fileKey,
                 request.getFileName().strip(), request.getContentType(), size.getAsLong(),
                 toWaveform(commission, request.getWaveform()));
         try {
@@ -97,12 +112,11 @@ public class VersionService {
         return new VersionDTO(version, storage.createDownloadUrl(version.getFileKey()));
     }
 
-    private int nextNumber(Long commissionId) {
-        Optional<Version> latest = versions.findFirstByCommissionIdOrderByNumberDesc(commissionId);
-        if (latest.isEmpty()) {
-            return 1;
+    /** Approving is final, so the approved version has to stay the latest one. */
+    private static void checkNotApproved(Commission commission) {
+        if (commission.getStatus() == Commission.Status.APPROVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The client already approved this commission");
         }
-        return latest.get().getNumber() + 1;
     }
 
     private static String keyPrefix(Long commissionId) {

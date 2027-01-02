@@ -29,6 +29,19 @@ class CommissionTests {
     }
 
     @Test
+    void onlyRequestingChangesUsesARevision() {
+        commission.markReadyForReview();
+        assertEquals(0, commission.getRevisionsUsed());
+
+        commission.requestChanges();
+        assertEquals(1, commission.getRevisionsUsed());
+
+        // Refused, so it does not count
+        assertRefused(commission::requestChanges, Status.IN_PROGRESS);
+        assertEquals(1, commission.getRevisionsUsed());
+    }
+
+    @Test
     void theClientCannotDecideBeforeTheReview() {
         assertRefused(commission::requestChanges, Status.IN_PROGRESS);
         assertRefused(commission::approve, Status.IN_PROGRESS);
