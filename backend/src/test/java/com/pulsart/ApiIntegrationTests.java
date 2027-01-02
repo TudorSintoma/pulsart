@@ -3,6 +3,7 @@ package com.pulsart;
 import com.jayway.jsonpath.JsonPath;
 import com.pulsart.account.AccountRepository;
 import com.pulsart.storage.FileStorage;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,11 +11,11 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalLong;
@@ -26,6 +27,7 @@ import java.util.concurrent.Future;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doReturn;
@@ -68,65 +70,64 @@ class ApiIntegrationTests {
                         {"email": "%s", "displayName": "Ana", "password": "%s"}""".formatted(email, password)));
     }
 
-    private ResultActions login(String email, String password, MockHttpSession session) throws Exception {
-        return mvc.perform(post("/api/auth/login").with(csrf()).session(session)
-                // Like a browser that already sends this session's cookie
-                .with(request -> {
-                    request.setRequestedSessionId(session.getId());
-                    return request;
-                })
-                .param("email", email).param("password", password));
+    private ResultActions login(String email, String password) throws Exception {
+        return mvc.perform(post("/api/auth/login").with(csrf()).param("email", email).param("password", password));
     }
 
-    private MockHttpSession newUser() throws Exception {
+    /** Logs in and returns the cookie, like a browser that keeps it. */
+    private Cookie sessionOf(String email) throws Exception {
+        return login(email, PASSWORD)
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie("SESSION");
+    }
+
+    private Cookie newUser() throws Exception {
         String email = newEmail();
         signUp(email, PASSWORD).andExpect(status().isCreated());
-        MockHttpSession session = new MockHttpSession();
-        login(email, PASSWORD, session).andExpect(status().isNoContent());
-        return session;
+        return sessionOf(email);
     }
 
-    private ResultActions createCommission(MockHttpSession session, String json) throws Exception {
-        return mvc.perform(post("/api/commissions").with(csrf()).session(session)
+    private ResultActions createCommission(Cookie session, String json) throws Exception {
+        return mvc.perform(post("/api/commissions").with(csrf()).cookie(session)
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
     /** Creates a commission and returns the address of its share links. */
-    private String shareLinksOfNewCommission(MockHttpSession session) throws Exception {
+    private String shareLinksOfNewCommission(Cookie session) throws Exception {
         String created = createCommission(session, MIX).andReturn().getResponse().getContentAsString();
         int id = JsonPath.read(created, "$.id");
         return "/api/commissions/" + id + "/share-links";
     }
 
-    private String createLink(MockHttpSession session, String shareLinks) throws Exception {
-        return mvc.perform(post(shareLinks).with(csrf()).session(session))
+    private String createLink(Cookie session, String shareLinks) throws Exception {
+        return mvc.perform(post(shareLinks).with(csrf()).cookie(session))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
     }
 
     /** Creates an audio commission and returns the address of its versions. */
-    private String versionsOfNewCommission(MockHttpSession session) throws Exception {
+    private String versionsOfNewCommission(Cookie session) throws Exception {
         String created = createCommission(session, MIX).andReturn().getResponse().getContentAsString();
         int id = JsonPath.read(created, "$.id");
         return "/api/commissions/" + id + "/versions";
     }
 
-    private ResultActions startUpload(MockHttpSession session, String versions, String contentType, long size)
+    private ResultActions startUpload(Cookie session, String versions, String contentType, long size)
             throws Exception {
-        return mvc.perform(post(versions + "/upload-url").with(csrf()).session(session)
+        return mvc.perform(post(versions + "/upload-url").with(csrf()).cookie(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"contentType": "%s", "sizeBytes": %d}""".formatted(contentType, size)));
     }
 
-    private ResultActions finishUpload(MockHttpSession session, String versions, String fileKey) throws Exception {
-        return mvc.perform(post(versions).with(csrf()).session(session)
+    private ResultActions finishUpload(Cookie session, String versions, String fileKey) throws Exception {
+        return mvc.perform(post(versions).with(csrf()).cookie(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"fileKey": "%s", "fileName": "mix.wav", "contentType": "audio/wav"}""".formatted(fileKey)));
     }
 
-    private String newFileKey(MockHttpSession session, String versions) throws Exception {
+    private String newFileKey(Cookie session, String versions) throws Exception {
         String started = startUpload(session, versions, "audio/wav", 1000)
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
@@ -168,26 +169,65 @@ class ApiIntegrationTests {
     void loginStartsANewSessionAndLogoutEndsIt() throws Exception {
         String email = newEmail();
         signUp(email, PASSWORD);
-        MockHttpSession session = new MockHttpSession();
-        String idBefore = session.getId();
+        Cookie before = sessionOf(email);
 
-        login(email, PASSWORD, session).andExpect(status().isNoContent());
-        assertNotEquals(idBefore, session.getId());
-        mvc.perform(get("/api/auth/me").session(session))
+        // Logging in again with the old cookie gives a new session, and the old one stops working
+        Cookie session = mvc.perform(post("/api/auth/login").with(csrf()).cookie(before)
+                        .param("email", email).param("password", PASSWORD))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie("SESSION");
+        assertNotEquals(before.getValue(), session.getValue());
+        mvc.perform(get("/api/auth/me").cookie(before)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").cookie(session))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayName").value("Ana"));
 
-        mvc.perform(post("/api/auth/logout").with(csrf()).session(session)).andExpect(status().isNoContent());
-        assertTrue(session.isInvalid());
+        mvc.perform(post("/api/auth/logout").with(csrf()).cookie(session)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void sessionsAreInTheDatabaseWithoutThePasswordHash() throws Exception {
+        // As long as an email can be in practice
+        String email = UUID.randomUUID() + "@" + ("b".repeat(60) + ".").repeat(3) + "example.com";
+        signUp(email, PASSWORD).andExpect(status().isCreated());
+        sessionOf(email);
+
+        List<byte[]> saved = jdbc.queryForList("""
+                select attribute_bytes from spring_session_attributes
+                join spring_session on primary_id = session_primary_id
+                where principal_name = ?""", byte[].class, email);
+        assertEquals(1, saved.size());
+        String content = new String(saved.getFirst(), StandardCharsets.ISO_8859_1);
+        assertTrue(content.contains(email));
+        assertFalse(content.contains("$2a$")); // how every BCrypt hash starts
+    }
+
+    @Test
+    void anUnreadableSessionMeansLoggingInAgain() throws Exception {
+        String email = newEmail();
+        signUp(email, PASSWORD).andExpect(status().isCreated());
+        Cookie broken = sessionOf(email);
+        jdbc.update("""
+                update spring_session_attributes set attribute_bytes = 'broken'
+                where session_primary_id = (select primary_id from spring_session where principal_name = ?)""", email);
+
+        mvc.perform(get("/api/auth/me").cookie(broken)).andExpect(status().isUnauthorized());
+        // The browser still sends the old cookie
+        Cookie session = mvc.perform(post("/api/auth/login").with(csrf()).cookie(broken)
+                        .param("email", email).param("password", PASSWORD))
+                .andExpect(status().isNoContent())
+                .andReturn().getResponse().getCookie("SESSION");
+        mvc.perform(get("/api/auth/me").cookie(session)).andExpect(status().isOk());
     }
 
     @Test
     void wrongPasswordAndUnknownEmailLookTheSame() throws Exception {
         String email = newEmail();
         signUp(email, PASSWORD);
-        login(email, "wrong password", new MockHttpSession())
+        login(email, "wrong password")
                 .andExpect(status().isUnauthorized()).andExpect(content().string(""));
-        login(newEmail(), PASSWORD, new MockHttpSession())
+        login(newEmail(), PASSWORD)
                 .andExpect(status().isUnauthorized()).andExpect(content().string(""));
     }
 
@@ -201,7 +241,7 @@ class ApiIntegrationTests {
 
     @Test
     void changesWithoutACsrfTokenAreRejected() throws Exception {
-        mvc.perform(post("/api/commissions").session(newUser())
+        mvc.perform(post("/api/commissions").cookie(newUser())
                         .contentType(MediaType.APPLICATION_JSON).content(MIX))
                 .andExpect(status().isForbidden());
     }
@@ -210,25 +250,25 @@ class ApiIntegrationTests {
 
     @Test
     void creativesSeeOnlyTheirOwnCommissions() throws Exception {
-        MockHttpSession owner = newUser();
-        MockHttpSession other = newUser();
+        Cookie owner = newUser();
+        Cookie other = newUser();
         String created = createCommission(owner, MIX)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
                 .andReturn().getResponse().getContentAsString();
         int id = JsonPath.read(created, "$.id");
 
-        mvc.perform(get("/api/commissions/" + id).session(owner))
+        mvc.perform(get("/api/commissions/" + id).cookie(owner))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Debut single mix"));
-        mvc.perform(get("/api/commissions").session(owner)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get("/api/commissions").cookie(owner)).andExpect(jsonPath("$.length()").value(1));
 
-        mvc.perform(get("/api/commissions/" + id).session(other)).andExpect(status().isNotFound());
-        mvc.perform(get("/api/commissions").session(other)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/commissions/" + id).cookie(other)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/commissions").cookie(other)).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
     void invalidCommissionsAreRejected() throws Exception {
-        MockHttpSession session = newUser();
+        Cookie session = newUser();
         createCommission(session, MIX.replace("Debut single mix", " ")).andExpect(status().isBadRequest());
         createCommission(session, MIX.replace("AUDIO", "SCULPTURE")).andExpect(status().isBadRequest());
         createCommission(session, MIX.replace("3", "-1")).andExpect(status().isBadRequest());
@@ -238,7 +278,7 @@ class ApiIntegrationTests {
 
     @Test
     void clientOpensALinkWithoutAnAccount() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String token = JsonPath.read(createLink(owner, shareLinksOfNewCommission(owner)), "$.token");
 
         mvc.perform(get("/api/shared/" + token))
@@ -251,7 +291,7 @@ class ApiIntegrationTests {
 
     @Test
     void theSecretIsShownOnceAndOnlyItsHashIsStored() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String shareLinks = shareLinksOfNewCommission(owner);
         String created = createLink(owner, shareLinks);
         int id = JsonPath.read(created, "$.id");
@@ -263,7 +303,7 @@ class ApiIntegrationTests {
         // A stolen hash is not a working link
         mvc.perform(get("/api/shared/" + stored)).andExpect(status().isNotFound());
 
-        mvc.perform(get(shareLinks).session(owner))
+        mvc.perform(get(shareLinks).cookie(owner))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].token").doesNotExist())
                 .andExpect(jsonPath("$[0].tokenHash").doesNotExist());
@@ -271,14 +311,14 @@ class ApiIntegrationTests {
 
     @Test
     void switchedOffLinkLooksLikeAWrongLinkAndOthersKeepWorking() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String shareLinks = shareLinksOfNewCommission(owner);
         String first = createLink(owner, shareLinks);
         int firstId = JsonPath.read(first, "$.id");
         String firstToken = JsonPath.read(first, "$.token");
         String secondToken = JsonPath.read(createLink(owner, shareLinks), "$.token");
 
-        mvc.perform(delete(shareLinks + "/" + firstId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(delete(shareLinks + "/" + firstId).with(csrf()).cookie(owner)).andExpect(status().isNoContent());
 
         for (String token : new String[]{firstToken, "made-up"}) {
             mvc.perform(get("/api/shared/" + token))
@@ -286,13 +326,13 @@ class ApiIntegrationTests {
                     .andExpect(jsonPath("$.detail").value("This link is not available"));
         }
         mvc.perform(get("/api/shared/" + secondToken)).andExpect(status().isOk());
-        mvc.perform(get(shareLinks).session(owner)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(shareLinks).cookie(owner)).andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test
     void onlyTheOwnerManagesLinks() throws Exception {
-        MockHttpSession owner = newUser();
-        MockHttpSession other = newUser();
+        Cookie owner = newUser();
+        Cookie other = newUser();
         String shareLinks = shareLinksOfNewCommission(owner);
         String created = createLink(owner, shareLinks);
         int id = JsonPath.read(created, "$.id");
@@ -300,11 +340,11 @@ class ApiIntegrationTests {
         String linksOfOther = shareLinksOfNewCommission(other);
 
         mvc.perform(get(shareLinks)).andExpect(status().isUnauthorized());
-        mvc.perform(get(shareLinks).session(other)).andExpect(status().isNotFound());
-        mvc.perform(post(shareLinks).with(csrf()).session(other)).andExpect(status().isNotFound());
-        mvc.perform(delete(shareLinks + "/" + id).with(csrf()).session(other)).andExpect(status().isNotFound());
+        mvc.perform(get(shareLinks).cookie(other)).andExpect(status().isNotFound());
+        mvc.perform(post(shareLinks).with(csrf()).cookie(other)).andExpect(status().isNotFound());
+        mvc.perform(delete(shareLinks + "/" + id).with(csrf()).cookie(other)).andExpect(status().isNotFound());
         // Nor by going through a commission of their own
-        mvc.perform(delete(linksOfOther + "/" + id).with(csrf()).session(other)).andExpect(status().isNotFound());
+        mvc.perform(delete(linksOfOther + "/" + id).with(csrf()).cookie(other)).andExpect(status().isNotFound());
 
         mvc.perform(get("/api/shared/" + token)).andExpect(status().isOk());
     }
@@ -313,10 +353,10 @@ class ApiIntegrationTests {
 
     @Test
     void onlyTheOwnerSeesVersionsNewestFirst() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = JsonPath.read(createCommission(owner, MIX).andReturn().getResponse().getContentAsString(), "$.id");
         String versions = "/api/commissions/" + id + "/versions";
-        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(versions).cookie(owner)).andExpect(jsonPath("$.length()").value(0));
 
         // Straight into the database, because this test is only about the list
         for (int number = 1; number <= 2; number++) {
@@ -325,19 +365,19 @@ class ApiIntegrationTests {
                     values (?, ?, ?, 'mix.wav', 'audio/wav', 1000, now())""", id, number, UUID.randomUUID().toString());
         }
 
-        mvc.perform(get(versions).session(owner))
+        mvc.perform(get(versions).cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].number").value(2))
                 .andExpect(jsonPath("$[1].number").value(1))
                 .andExpect(jsonPath("$[0].fileKey").doesNotExist());
-        mvc.perform(get(versions).session(newUser())).andExpect(status().isNotFound());
+        mvc.perform(get(versions).cookie(newUser())).andExpect(status().isNotFound());
         mvc.perform(get(versions)).andExpect(status().isUnauthorized());
     }
 
     @Test
     void aFinishedUploadBecomesTheNextVersion() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String versions = versionsOfNewCommission(owner);
 
         for (int number = 1; number <= 2; number++) {
@@ -351,24 +391,24 @@ class ApiIntegrationTests {
             // Clicking twice must not create another version
             finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
         }
-        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(2));
+        mvc.perform(get(versions).cookie(owner)).andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test
     void aFileThatNeverArrivedIsNotSaved() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String versions = versionsOfNewCommission(owner);
         String fileKey = newFileKey(owner, versions);
         doReturn(OptionalLong.empty()).when(storage).findSize(fileKey);
 
         finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
 
-        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get(versions).cookie(owner)).andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
     void onlyAllowedFilesGetAnUploadUrl() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String versions = versionsOfNewCommission(owner);
         long maximum = 500L * 1024 * 1024;
 
@@ -382,8 +422,8 @@ class ApiIntegrationTests {
 
     @Test
     void uploadsStayInsideTheOwnersCommission() throws Exception {
-        MockHttpSession owner = newUser();
-        MockHttpSession other = newUser();
+        Cookie owner = newUser();
+        Cookie other = newUser();
         String versions = versionsOfNewCommission(owner);
         String fileKey = newFileKey(owner, versions);
         doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
@@ -396,7 +436,7 @@ class ApiIntegrationTests {
 
     @Test
     void clientsGetTheLatestVersion() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String versions = versionsOfNewCommission(owner);
         String token = JsonPath.read(createLink(owner, versions.replace("/versions", "/share-links")), "$.token");
         mvc.perform(get("/api/shared/" + token))
@@ -417,7 +457,7 @@ class ApiIntegrationTests {
 
     @Test
     void theWaveformIsSavedForAudioOnly() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String video = createCommission(owner, MIX.replace("AUDIO", "VIDEO")).andReturn().getResponse().getContentAsString();
         int videoId = JsonPath.read(video, "$.id");
 
@@ -436,13 +476,13 @@ class ApiIntegrationTests {
         }
     }
 
-    private ResultActions saveWithWaveform(MockHttpSession session, String versions, String contentType,
+    private ResultActions saveWithWaveform(Cookie session, String versions, String contentType,
                                            String waveform) throws Exception {
         String started = startUpload(session, versions, contentType, 1000)
                 .andReturn().getResponse().getContentAsString();
         String fileKey = JsonPath.read(started, "$.fileKey");
         doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
-        return mvc.perform(post(versions).with(csrf()).session(session)
+        return mvc.perform(post(versions).with(csrf()).cookie(session)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"fileKey": "%s", "fileName": "file", "contentType": "%s", "waveform": %s}"""
@@ -455,7 +495,7 @@ class ApiIntegrationTests {
             {"authorName": "Mihai", "text": "Snare is too loud", "startMs": 102000}""";
 
     /** Creates a commission with one version and returns its id. */
-    private int commissionWithVersion(MockHttpSession owner, String type) throws Exception {
+    private int commissionWithVersion(Cookie owner, String type) throws Exception {
         int id = JsonPath.read(createCommission(owner, MIX.replace("AUDIO", type))
                 .andReturn().getResponse().getContentAsString(), "$.id");
         addVersion(id, 1);
@@ -469,7 +509,7 @@ class ApiIntegrationTests {
                 values (?, ?, ?, 'file', 'any', 1000, now())""", commissionId, number, UUID.randomUUID().toString());
     }
 
-    private String newToken(MockHttpSession owner, int commissionId) throws Exception {
+    private String newToken(Cookie owner, int commissionId) throws Exception {
         return JsonPath.read(createLink(owner, "/api/commissions/" + commissionId + "/share-links"), "$.token");
     }
 
@@ -484,7 +524,7 @@ class ApiIntegrationTests {
 
     @Test
     void clientsCommentWithoutAnAccountAndTheCreativeSeesItInTimeOrder() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String comments = clientComments(newToken(owner, id), 1);
 
@@ -499,7 +539,7 @@ class ApiIntegrationTests {
 
         for (ResultActions list : new ResultActions[]{
                 mvc.perform(get(comments)),
-                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").session(owner))}) {
+                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").cookie(owner))}) {
             list.andExpect(status().isOk())
                     .andExpect(jsonPath("$.length()").value(2))
                     .andExpect(jsonPath("$[0].authorName").value("Ioana"))
@@ -511,7 +551,7 @@ class ApiIntegrationTests {
 
     @Test
     void invalidCommentsAreRejectedWithAReadableMessage() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String comments = clientComments(newToken(owner, commissionWithVersion(owner, "VIDEO")), 1);
 
         addComment(comments, MOMENT.replace("102000", "102000, \"endMs\": 102000"))
@@ -531,7 +571,7 @@ class ApiIntegrationTests {
 
     @Test
     void artworkCommentsHaveNoTime() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String comments = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
 
         addComment(comments, """
@@ -541,7 +581,7 @@ class ApiIntegrationTests {
 
     @Test
     void commentsStayOnTheirVersion() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String token = newToken(owner, id);
         addVersion(id, 2);
@@ -556,7 +596,7 @@ class ApiIntegrationTests {
 
     @Test
     void onlyTheOwnerAndPeopleWithAWorkingLinkReachComments() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String links = "/api/commissions/" + id + "/share-links";
         String link = createLink(owner, links);
@@ -566,23 +606,23 @@ class ApiIntegrationTests {
         addComment(comments, MOMENT).andExpect(status().isCreated());
 
         mvc.perform(get(ofCreative)).andExpect(status().isUnauthorized());
-        mvc.perform(get(ofCreative).session(newUser())).andExpect(status().isNotFound());
+        mvc.perform(get(ofCreative).cookie(newUser())).andExpect(status().isNotFound());
         mvc.perform(post(comments).contentType(MediaType.APPLICATION_JSON).content(MOMENT))
                 .andExpect(status().isForbidden()); // no CSRF token
 
-        mvc.perform(delete(links + "/" + linkId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(delete(links + "/" + linkId).with(csrf()).cookie(owner)).andExpect(status().isNoContent());
         for (String address : new String[]{comments, clientComments("made-up", 1)}) {
             mvc.perform(get(address)).andExpect(status().isNotFound());
             addComment(address, MOMENT)
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.detail").value("This link is not available"));
         }
-        mvc.perform(get(ofCreative).session(owner)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(ofCreative).cookie(owner)).andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test
     void artworkAndVideoCommentsCanHaveAPin() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String artwork = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
         String video = clientComments(newToken(owner, commissionWithVersion(owner, "VIDEO")), 1);
 
@@ -602,7 +642,7 @@ class ApiIntegrationTests {
 
     @Test
     void wrongPinsAreRejected() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         String artwork = clientComments(newToken(owner, commissionWithVersion(owner, "ARTWORK")), 1);
         String audio = clientComments(newToken(owner, commissionWithVersion(owner, "AUDIO")), 1);
 
@@ -619,7 +659,7 @@ class ApiIntegrationTests {
 
     @Test
     void clientsCanGiveACommentAPriority() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String comments = clientComments(newToken(owner, id), 1);
 
@@ -635,7 +675,7 @@ class ApiIntegrationTests {
 
         for (ResultActions list : new ResultActions[]{
                 mvc.perform(get(comments)),
-                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").session(owner))}) {
+                mvc.perform(get("/api/commissions/" + id + "/versions/1/comments").cookie(owner))}) {
             list.andExpect(jsonPath("$.length()").value(4))
                     .andExpect(jsonPath("$[1].priority").value("NORMAL"))
                     .andExpect(jsonPath("$[2].priority").value("LOW"))
@@ -645,8 +685,8 @@ class ApiIntegrationTests {
 
     // --- review
 
-    private ResultActions markReady(MockHttpSession session, int commissionId) throws Exception {
-        return mvc.perform(post("/api/commissions/" + commissionId + "/ready-for-review").with(csrf()).session(session));
+    private ResultActions markReady(Cookie session, int commissionId) throws Exception {
+        return mvc.perform(post("/api/commissions/" + commissionId + "/ready-for-review").with(csrf()).cookie(session));
     }
 
     /** Without a session, like a client. The move is request-changes or approve. */
@@ -656,7 +696,7 @@ class ApiIntegrationTests {
 
     @Test
     void aCommissionGoesThroughReviewUntilTheClientApproves() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = JsonPath.read(createCommission(owner, MIX.replace("3}", "1}"))
                 .andReturn().getResponse().getContentAsString(), "$.id");
         addVersion(id, 1);
@@ -674,7 +714,7 @@ class ApiIntegrationTests {
 
         markReady(owner, id).andExpect(status().isNoContent());
         decide(token, 1, "approve").andExpect(status().isNoContent());
-        mvc.perform(get("/api/commissions/" + id).session(owner))
+        mvc.perform(get("/api/commissions/" + id).cookie(owner))
                 .andExpect(jsonPath("$.status").value("APPROVED"))
                 .andExpect(jsonPath("$.revisionsIncluded").value(1))
                 .andExpect(jsonPath("$.revisionsUsed").value(2));
@@ -682,7 +722,7 @@ class ApiIntegrationTests {
 
     @Test
     void movesThatAreNotPossibleNowAreRefused() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String token = newToken(owner, id);
 
@@ -698,7 +738,7 @@ class ApiIntegrationTests {
 
     @Test
     void aReviewNeedsAVersion() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = JsonPath.read(createCommission(owner, MIX).andReturn().getResponse().getContentAsString(), "$.id");
 
         markReady(owner, id)
@@ -708,7 +748,7 @@ class ApiIntegrationTests {
 
     @Test
     void clientsOnlyDecideAboutTheLatestVersion() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String token = newToken(owner, id);
         markReady(owner, id).andExpect(status().isNoContent());
@@ -723,7 +763,7 @@ class ApiIntegrationTests {
 
     @Test
     void nothingCanBeUploadedAfterTheApproval() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String versions = "/api/commissions/" + id + "/versions";
         // Started before the approval, finished after it
@@ -734,12 +774,12 @@ class ApiIntegrationTests {
 
         finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
         startUpload(owner, versions, "audio/wav", 1000).andExpect(status().isConflict());
-        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(get(versions).cookie(owner)).andExpect(jsonPath("$.length()").value(1));
     }
 
     @Test
     void onlyTheOwnerAndPeopleWithAWorkingLinkMoveACommission() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String links = "/api/commissions/" + id + "/share-links";
         String link = createLink(owner, links);
@@ -752,17 +792,17 @@ class ApiIntegrationTests {
         markReady(owner, id).andExpect(status().isNoContent());
 
         mvc.perform(post("/api/shared/" + token + "/versions/1/approve")).andExpect(status().isForbidden()); // no CSRF token
-        mvc.perform(delete(links + "/" + linkId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+        mvc.perform(delete(links + "/" + linkId).with(csrf()).cookie(owner)).andExpect(status().isNoContent());
         for (String wrong : new String[]{token, "made-up"}) {
             decide(wrong, 1, "approve").andExpect(status().isNotFound());
             decide(wrong, 1, "request-changes").andExpect(status().isNotFound());
         }
-        mvc.perform(get("/api/commissions/" + id).session(owner)).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+        mvc.perform(get("/api/commissions/" + id).cookie(owner)).andExpect(jsonPath("$.status").value("IN_REVIEW"));
     }
 
     @Test
     void clicksAtTheSameMomentUseOneRevision() throws Exception {
-        MockHttpSession owner = newUser();
+        Cookie owner = newUser();
         int id = commissionWithVersion(owner, "AUDIO");
         String token = newToken(owner, id);
         markReady(owner, id).andExpect(status().isNoContent());

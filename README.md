@@ -73,7 +73,7 @@ Backend tests send real HTTP-style requests through the security rules to a real
 
 Some decisions worth knowing:
 
-- **Session cookies instead of tokens in the browser.** Scripts cannot read an HttpOnly cookie, and logging out really ends the session. The cost is that CSRF protection is required.
+- **Session cookies instead of tokens in the browser.** Scripts cannot read an HttpOnly cookie, and logging out really ends the session. The cost is that CSRF protection is required. Sessions are kept in PostgreSQL, so a restart does not log anyone out.
 - **Code is grouped by feature** (`account`, `commission`, `sharelink`), so everything about one topic sits together.
 - **Ownership is part of every query.** Another creative's commission answers "not found".
 - **Share links store only a hash.** The link holds a random secret and the database holds its SHA-256, so leaked data does not contain working links. The full link is shown once.
@@ -84,4 +84,3 @@ Some decisions worth knowing:
 
 - Login attempts are not rate limited yet.
 - There is no email verification or password reset yet.
-- Sessions are kept in memory, so restarting the backend logs everyone out.
