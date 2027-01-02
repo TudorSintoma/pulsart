@@ -1,0 +1,7 @@
+# Never copy secrets into an image
+.env
+.env.*
+.git
+**/node_modules
+**/dist
+**/target
