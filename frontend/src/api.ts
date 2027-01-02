@@ -121,7 +121,8 @@ export const api = {
       throw error
     }
   },
-  signUp: (account: { email: string; displayName: string; password: string }) =>
+  signUpOptions: () => request<{ inviteRequired: boolean }>('/auth/signup'),
+  signUp: (account: { email: string; displayName: string; password: string; inviteCode: string | null }) =>
     request<Account>('/auth/signup', account),
   login: (email: string, password: string) =>
     request<void>('/auth/login', new URLSearchParams({ email, password })),

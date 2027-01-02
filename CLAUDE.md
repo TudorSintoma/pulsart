@@ -23,17 +23,17 @@ Read this first, and update it whenever a piece is finished.
     - [x] Buttons: "Ready for review" in `VersionsPanel`, "Approve" and "Request changes" in `ReviewPanel` (client only)
   - [ ] Step 5 (now): put it online
     - [x] An upload URL works only once, so nobody can replace an approved file
-    - [x] Sessions in PostgreSQL (V9, Spring Session, `SessionConfig`; branch `sessions`, not merged yet)
-    - [ ] Invite code for sign-up, and videos up to 500 MB during the test with three creators
+    - [x] Sessions in PostgreSQL (V9, Spring Session, `SessionConfig`)
+    - [x] Invite code for sign-up (`InviteCode`, the setting `INVITE_CODE`), and videos up to 500 MB (branch `invite-code`, not merged yet)
     - [ ] Limits on login attempts and on comments through a link
-    - [ ] One Docker image with the frontend inside the backend, then Render, Neon and R2. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
+    - [ ] One Docker image with the frontend inside the backend, then Render, Neon and R2. Set `INVITE_CODE` (long and random) and `COOKIE_SECURE=true` there. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
     - [ ] After the test: password reset and a domain
 - **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
 Decisions:
 
 - The browser sends files straight to storage with a signed URL. They never pass through our server. The URL is signed with `If-None-Match: *`, so the storage refuses a second upload (412).
-- Allowed files by commission type: audio WAV, MP3, FLAC up to 500 MB; video MP4 up to 2 GB; artwork PNG, JPEG up to 50 MB. The server makes up the file key.
+- Allowed files by commission type: audio WAV, MP3, FLAC up to 500 MB; video MP4 up to 500 MB, because free storage has only 10 GB; artwork PNG, JPEG up to 50 MB. The server makes up the file key.
 - A `version` row is saved only after the file is confirmed, so a failed upload leaves no version behind.
 - The wave of an audio file is measured once, in the creative's browser during upload (`waveform.ts`), and saved with the version as 400 numbers from 0 to 100. It is null for video, artwork, files over 200 MB and files the browser cannot read, and then `Timeline` draws a plain line.
 - `MediaPlayer` uses one `<video>` element for audio too, with our own buttons, so comment markers can work the same way on both.

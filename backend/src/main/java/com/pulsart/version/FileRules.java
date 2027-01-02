@@ -32,7 +32,8 @@ final class FileRules {
         if (type == Commission.Type.AUDIO) {
             check(AUDIO, 500 * MB, contentType, sizeBytes, "Audio must be WAV, MP3 or FLAC, up to 500 MB");
         } else if (type == Commission.Type.VIDEO) {
-            check(VIDEO, 2048 * MB, contentType, sizeBytes, "Video must be MP4, up to 2 GB");
+            // Free storage has only 10 GB. This can go up once we pay for more
+            check(VIDEO, 500 * MB, contentType, sizeBytes, "Video must be MP4, up to 500 MB");
         } else {
             check(ARTWORK, 50 * MB, contentType, sizeBytes, "Artwork must be PNG or JPEG, up to 50 MB");
         }
