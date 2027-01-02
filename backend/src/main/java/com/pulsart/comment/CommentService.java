@@ -2,7 +2,9 @@ package com.pulsart.comment;
 
 import com.pulsart.commission.Commission;
 import com.pulsart.commission.CommissionRepository;
+import com.pulsart.limit.RateLimiter;
 import com.pulsart.sharelink.ShareLinkService;
+import com.pulsart.sharelink.ShareToken;
 import com.pulsart.version.Version;
 import com.pulsart.version.VersionService;
 import org.springframework.http.HttpStatus;
@@ -19,13 +21,15 @@ class CommentService {
     private final CommissionRepository commissions;
     private final ShareLinkService shareLinks;
     private final VersionService versions;
+    private final RateLimiter commentsPerLink;
 
     CommentService(CommentRepository comments, CommissionRepository commissions,
-                   ShareLinkService shareLinks, VersionService versions) {
+                   ShareLinkService shareLinks, VersionService versions, RateLimiter commentsPerLink) {
         this.comments = comments;
         this.commissions = commissions;
         this.shareLinks = shareLinks;
         this.versions = versions;
+        this.commentsPerLink = commentsPerLink;
     }
 
     List<CommentDTO> listForCreative(Long commissionId, int versionNumber, Long creativeId) {
@@ -43,6 +47,9 @@ class CommentService {
         Version version = versions.findVersion(commission.getId(), versionNumber);
         checkTime(commission.getType(), request.getStartMs(), request.getEndMs());
         checkPin(commission.getType(), request.getPinX(), request.getPinY());
+
+        // Only comments that would be saved count. By hash, because we never keep the secret itself
+        commentsPerLink.use(ShareToken.hash(token));
 
         Comment.Priority priority = request.getPriority() == null ? Comment.Priority.NORMAL : request.getPriority();
         Comment comment = new Comment(version.getId(), request.getAuthorName().strip(), request.getText().strip(),

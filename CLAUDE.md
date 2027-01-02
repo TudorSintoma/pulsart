@@ -24,9 +24,9 @@ Read this first, and update it whenever a piece is finished.
   - [ ] Step 5 (now): put it online
     - [x] An upload URL works only once, so nobody can replace an approved file
     - [x] Sessions in PostgreSQL (V9, Spring Session, `SessionConfig`)
-    - [x] Invite code for sign-up (`InviteCode`, the setting `INVITE_CODE`), and videos up to 500 MB (branch `invite-code`, not merged yet)
-    - [ ] Limits on login attempts and on comments through a link
-    - [ ] One Docker image with the frontend inside the backend, then Render, Neon and R2. Set `INVITE_CODE` (long and random) and `COOKIE_SECURE=true` there. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
+    - [x] Invite code for sign-up (`InviteCode`, the setting `INVITE_CODE`), and videos up to 500 MB
+    - [x] Limits on logins, sign-ups and comments (`limit` package, `LoginLimitFilter`; branch `limits`, not merged yet)
+    - [ ] (next) One Docker image with the frontend inside the backend, then Render, Neon and R2. Set `INVITE_CODE` (long and random) and `COOKIE_SECURE=true` there. Find out which header has the visitor's real address and cannot be made up, and set it as `CLIENT_ADDRESS_HEADER`. R2 needs a CORS rule for our address that allows `PUT` with the headers `content-type` and `if-none-match`
     - [ ] After the test: password reset and a domain
 - **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
@@ -74,7 +74,7 @@ Decisions:
 
 ## Code rules
 
-- Group backend code by feature (`account`, `commission`, `sharelink`, `version`, `comment`, `review`, `storage`).
+- Group backend code by feature (`account`, `commission`, `sharelink`, `version`, `comment`, `review`, `limit`, `storage`).
 - Write request and response bodies as normal `...DTO` classes in their own files, not as records.
 - Never edit a migration that is already on `main`. Add a new one.
 - Every query for a creative's data includes the owner. Someone else's data answers 404.

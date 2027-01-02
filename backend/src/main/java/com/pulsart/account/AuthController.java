@@ -1,5 +1,8 @@
 package com.pulsart.account;
 
+import com.pulsart.limit.ClientAddress;
+import com.pulsart.limit.RateLimiter;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,10 +20,15 @@ class AuthController {
 
     private final AccountService accounts;
     private final InviteCode inviteCode;
+    private final RateLimiter signUpsPerAddress;
+    private final ClientAddress clientAddress;
 
-    AuthController(AccountService accounts, InviteCode inviteCode) {
+    AuthController(AccountService accounts, InviteCode inviteCode, RateLimiter signUpsPerAddress,
+                   ClientAddress clientAddress) {
         this.accounts = accounts;
         this.inviteCode = inviteCode;
+        this.signUpsPerAddress = signUpsPerAddress;
+        this.clientAddress = clientAddress;
     }
 
     @GetMapping("/signup")
@@ -31,7 +39,8 @@ class AuthController {
     /** Checks the code first, so strangers cannot find out which emails have an account. */
     @PostMapping("/signup")
     @ResponseStatus(HttpStatus.CREATED)
-    AccountDTO signUp(@Valid @RequestBody SignUpDTO request) {
+    AccountDTO signUp(@Valid @RequestBody SignUpDTO request, HttpServletRequest http) {
+        signUpsPerAddress.use(clientAddress.of(http));
         inviteCode.check(request.getInviteCode());
         return new AccountDTO(accounts.signUp(request.getEmail(), request.getDisplayName(), request.getPassword()));
     }

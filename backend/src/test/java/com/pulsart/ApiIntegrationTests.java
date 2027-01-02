@@ -40,7 +40,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Exercises the whole backend through HTTP, with real security and a real PostgreSQL. */
-@SpringBootTest
+// Every test signs up from the same address
+@SpringBootTest(properties = "limits.sign-ups-per-hour=1000")
 @AutoConfigureMockMvc
 @Import(EmbeddedPostgresConfig.class)
 class ApiIntegrationTests {
