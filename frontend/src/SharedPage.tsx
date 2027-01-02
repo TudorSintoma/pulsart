@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, sharedCommentsPath, type SharedCommission } from './api'
 import { STATUSES, TYPES } from './labels'
 import { Logo } from './Logo'
 import { MediaPlayer } from './MediaPlayer'
+import { ReviewPanel } from './ReviewPanel'
 
 /** What a client sees after opening a private link. No account involved. */
 export function SharedPage({ token }: { token: string }) {
@@ -12,6 +13,21 @@ export function SharedPage({ token }: { token: string }) {
   useEffect(() => {
     api.shared(token).then(setCommission, setError)
   }, [token])
+
+  /** Keeps the version that is open, so a player or a half-written comment is never interrupted. */
+  const refreshStatus = useCallback(async () => {
+    const fresh = await api.shared(token)
+    setCommission((current) => ({ ...fresh, latestVersion: current?.latestVersion ?? fresh.latestVersion }))
+  }, [token])
+
+  // The creative may have asked for a review while this tab was in the background
+  useEffect(() => {
+    const refresh = () => {
+      refreshStatus().catch(() => {}) // the page still works with what it has
+    }
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refreshStatus])
 
   const notAvailable = error instanceof ApiError && error.status === 404
 
@@ -47,6 +63,14 @@ export function SharedPage({ token }: { token: string }) {
             ) : (
               <p>Nothing to play yet. Open this link again when {commission.creativeName} has uploaded a file.</p>
             )}
+            {commission.latestVersion && (
+              <ReviewPanel
+                token={token}
+                commission={commission}
+                versionNumber={commission.latestVersion.number}
+                onDecided={refreshStatus}
+              />
+            )}
             <dl className="card">
               <div>
                 <dt>Type</dt>
@@ -57,8 +81,8 @@ export function SharedPage({ token }: { token: string }) {
                 <dd>{STATUSES[commission.status]}</dd>
               </div>
               <div>
-                <dt>Revisions included</dt>
-                <dd>{commission.revisionsIncluded}</dd>
+                <dt>Revisions used</dt>
+                <dd>{commission.revisionsUsed} of {commission.revisionsIncluded}</dd>
               </div>
             </dl>
           </>

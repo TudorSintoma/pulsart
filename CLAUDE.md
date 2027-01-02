@@ -17,11 +17,11 @@ Read this first, and update it whenever a piece is finished.
     - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
     - [x] Backend: clients can send a `priority` with a comment, and both lists return it
     - [x] Screen: choose it in `CommentForm`, show and sort by it in `CommentList`
-  - [ ] Step 4d (now, branch `commission-status`, which includes `priority`): commission status, revision counting and approval
+  - [x] Step 4d (branch `commission-status`, which includes `priority`, not merged yet): commission status, revision counting and approval
     - [x] The allowed moves, in `Commission`
     - [x] `revisions_used` on `commission` (V8), and the endpoints in the `review` package: `POST /api/commissions/{id}/ready-for-review`, `POST /api/shared/{token}/versions/{number}/request-changes` and `.../approve`
-    - [ ] Buttons on both screens
-  - [ ] Step 5: put it online
+    - [x] Buttons: "Ready for review" in `VersionsPanel`, "Approve" and "Request changes" in `ReviewPanel` (client only)
+  - [ ] Step 5 (next): put it online
 - **After the MVP:** custom order of comments, A/B switching, replies and resolving, releases.
 
 Decisions:
@@ -46,7 +46,7 @@ Decisions:
 - "Ready for review" is refused until the commission has a version, because the client would have nothing to review.
 - Clients only decide about the latest version, so nobody approves one they have not seen. After the approval nothing can be uploaded, so the approved version stays the latest.
 - Every move and every finished upload locks its commission (`findLocked...`), so two at the same moment cannot both count.
-- A revision counts only when the client asks for changes. Going over the included number is allowed, and the creative decides whether to accept or block it (step 4d).
+- A revision counts only when the client asks for changes. Going over the included number is allowed, and both sides see it as "4 of 3 used". They agree on the price themselves; blocking extra revisions comes after the MVP if it is needed.
 
 ## Git
 

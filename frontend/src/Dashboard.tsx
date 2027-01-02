@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
   api,
   type Account,
@@ -20,9 +20,22 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    api.commissions().then(setCommissions, (e: Error) => setError(e.message))
+  const load = useCallback(async () => {
+    await api.commissions().then(
+      (loaded) => {
+        setCommissions(loaded)
+        setError('')
+      },
+      (e: Error) => setError(e.message),
+    )
   }, [])
+
+  // Load them now, and again whenever someone comes back to this tab: the client may have decided
+  useEffect(() => {
+    void load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [load])
 
   function logout() {
     api.logout().then(onSignedOut, (e: Error) => setError(e.message))
@@ -64,7 +77,7 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
                 <p>for {c.clientName}</p>
               </div>
               <span className="revisions">
-                {c.revisionsIncluded} {c.revisionsIncluded === 1 ? 'revision' : 'revisions'}
+                {c.revisionsUsed} of {c.revisionsIncluded} {c.revisionsIncluded === 1 ? 'revision' : 'revisions'} used
               </span>
               <span className={`status ${c.status.toLowerCase()}`}>{STATUSES[c.status]}</span>
               <div className="panel-buttons">
@@ -82,7 +95,7 @@ export function Dashboard({ account, onSignedOut }: { account: Account; onSigned
                   )
                 })}
               </div>
-              {open?.id === c.id && open.panel === 'versions' && <VersionsPanel commission={c} />}
+              {open?.id === c.id && open.panel === 'versions' && <VersionsPanel commission={c} onStatusChanged={load} />}
               {open?.id === c.id && open.panel === 'comments' && <CommentsPanel commission={c} />}
               {open?.id === c.id && open.panel === 'share' && <SharePanel commission={c} />}
             </li>
