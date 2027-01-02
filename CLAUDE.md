@@ -15,6 +15,9 @@ Read this first, and update it whenever a piece is finished.
   - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`; branch `pins`, not merged yet)
   - [ ] Step 4c (next): priority, then the custom order
   - [ ] Step 4d: commission status, revision counting and approval
+    - [x] The allowed moves, in `Commission`. Nothing calls them yet
+    - [ ] Count used revisions, and the endpoints for the creative and the client
+    - [ ] Buttons on both screens
   - [ ] Step 5: put it online
 - **After the MVP:** A/B switching, replies and resolving, releases.
 

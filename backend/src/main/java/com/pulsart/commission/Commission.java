@@ -6,6 +6,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 
@@ -41,6 +43,30 @@ public class Commission {
         this.status = Status.IN_PROGRESS;
         this.revisionsIncluded = revisionsIncluded;
         this.createdAt = Instant.now();
+    }
+
+    /** The creative: "Ready for review". */
+    void markReadyForReview() {
+        move(Status.IN_PROGRESS, Status.IN_REVIEW);
+    }
+
+    /** The client: "Request changes". */
+    void requestChanges() {
+        move(Status.IN_REVIEW, Status.IN_PROGRESS);
+    }
+
+    /** The client: "Approve". Nothing leads out of APPROVED, so this is final. */
+    void approve() {
+        move(Status.IN_REVIEW, Status.APPROVED);
+    }
+
+    /** The only place that changes the status. Any other move answers 409. */
+    private void move(Status from, Status to) {
+        if (status != from) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This is not possible now. Please reload and try again");
+        }
+        status = to;
     }
 
     public Long getId() {
