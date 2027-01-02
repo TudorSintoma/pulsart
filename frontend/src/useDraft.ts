@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { Priority } from './api'
 import type { Section } from './SectionSelector'
 
 /** In percent from the left and the top of the picture. */
@@ -12,9 +13,10 @@ type DraftState = {
   /** Selected on purpose, so it stays until it is removed. Goes before the moment. */
   section: Section | null
   pin: Pin | null
+  priority: Priority
 }
 
-const EMPTY: DraftState = { text: '', momentMs: null, section: null, pin: null }
+const EMPTY: DraftState = { text: '', momentMs: null, section: null, pin: null, priority: 'NORMAL' }
 
 /** The rules for a half-written comment. nowMs is the position of the player, or null for artwork. */
 export function useDraft(nowMs: number | null) {
@@ -38,6 +40,7 @@ export function useDraft(nowMs: number | null) {
     setText: (text: string) => change({ text }),
     setSection: (section: Section | null) => change({ section }),
     setPin: (pin: Pin | null) => change({ pin }),
+    setPriority: (priority: Priority) => change({ priority }),
     /** Someone who is writing keeps a moment: where the section started. */
     removeSection: () => change({ section: null, momentMs: draft.section?.startMs ?? null }),
     moveToNow: () => change({ momentMs: nowMs }),

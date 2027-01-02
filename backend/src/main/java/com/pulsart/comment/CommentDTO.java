@@ -12,6 +12,7 @@ public class CommentDTO {
     private final Integer endMs;
     private final Double pinX;
     private final Double pinY;
+    private final Comment.Priority priority;
     private final Instant createdAt;
 
     public CommentDTO(Comment comment) {
@@ -22,6 +23,7 @@ public class CommentDTO {
         this.endMs = comment.getEndMs();
         this.pinX = comment.getPinX();
         this.pinY = comment.getPinY();
+        this.priority = comment.getPriority();
         this.createdAt = comment.getCreatedAt();
     }
 
@@ -51,6 +53,10 @@ public class CommentDTO {
 
     public Double getPinY() {
         return pinY;
+    }
+
+    public Comment.Priority getPriority() {
+        return priority;
     }
 
     public Instant getCreatedAt() {

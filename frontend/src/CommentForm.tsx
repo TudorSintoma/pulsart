@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import type { NewComment } from './api'
+import type { NewComment, Priority } from './api'
 import { formatMoment, formatTime } from './formatTime'
+import { PRIORITIES } from './labels'
 import type { Draft } from './useDraft'
 
 const NAME_KEY = 'pulsart-name'
@@ -35,6 +36,7 @@ export function CommentForm({
         endMs: draft.endMs,
         pinX: draft.pin?.x ?? null,
         pinY: draft.pin?.y ?? null,
+        priority: draft.priority,
       })
       saveName(authorName)
       draft.clear()
@@ -63,6 +65,12 @@ export function CommentForm({
       {!draft.section && draft.momentMs !== null && nowMs !== null && Math.abs(nowMs - draft.momentMs) >= 1000 && (
         <button type="button" className="link" onClick={draft.moveToNow}>Move to {formatTime(nowMs / 1000)}</button>
       )}
+      <label>
+        Priority
+        <select name="priority" value={draft.priority} onChange={(e) => draft.setPriority(e.currentTarget.value as Priority)}>
+          {Object.entries(PRIORITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Sending...' : 'Send comment'}</button>
     </form>

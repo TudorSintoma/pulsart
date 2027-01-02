@@ -175,7 +175,7 @@ input, select, textarea {
 .player > p { margin-top: 1rem; }
 .comment-form { display: grid; gap: 0.9rem; justify-items: start; margin-top: 1.25rem; }
 .comment-form label { width: 100%; }
-.comment-form input { max-width: 18rem; }
+.comment-form input, .comment-form select { max-width: 18rem; }
 .comment-form .link { margin: -0.6rem 0 0 -0.4rem; font-size: 0.9rem; }
 
 /* In the creative's panel, a song stays in view while they go through a long list */
@@ -184,7 +184,9 @@ input, select, textarea {
 .version-picker { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-left: -0.4rem; }
 .version-picker .link { min-width: 2.75rem; }
 
+.comment-order { display: flex; gap: 0.25rem; margin: 1.25rem 0 0 -0.4rem; font-size: 0.9rem; }
 .comments { display: grid; gap: 0.25rem; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.comment-order + .comments { margin-top: 0.25rem; }
 .comments li { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr); gap: 0.75rem; padding: 0.6rem; border-radius: 0.6rem; }
 .comments li.selected { background: #ff6a4518; }
 .comments .number { width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--text); color: var(--ink); font-size: 0.75rem; font-weight: 700; line-height: 1.4rem; text-align: center; }
@@ -192,6 +194,8 @@ input, select, textarea {
 .comments .about { color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .comments .about b { color: var(--text); }
 .comments .about .link { margin: -0.4rem 0.35rem -0.4rem -0.4rem; color: var(--pulse); font-variant-numeric: tabular-nums; }
+.comments .priority { margin-left: 0.5rem; padding: 0.1rem 0.5rem; border: 1px solid var(--line); border-radius: 1rem; font-size: 0.8rem; white-space: nowrap; }
+.comments .priority.high { border-color: var(--pulse); color: var(--pulse); }
 .comments .text, .shared .comments .text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
 .new-link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; align-items: end; }
 

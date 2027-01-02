@@ -38,6 +38,8 @@ export type SharedCommission = NewCommission & {
   latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl' | 'waveform'> | null
 }
 
+export type Priority = 'LOW' | 'NORMAL' | 'HIGH'
+
 export type NewComment = {
   authorName: string
   text: string
@@ -48,6 +50,7 @@ export type NewComment = {
   /** A spot in the picture, in percent from the left and the top. Null without a pin. */
   pinX: number | null
   pinY: number | null
+  priority: Priority
 }
 
 export type VersionComment = NewComment & { id: number; createdAt: string }
