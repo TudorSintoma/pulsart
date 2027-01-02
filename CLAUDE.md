@@ -16,7 +16,7 @@ Read this first, and update it whenever a piece is finished.
   - [ ] Step 4c (now): priority, then the custom order
     - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
     - [x] Backend: clients can send a `priority` with a comment, and both lists return it
-    - [ ] Screen: choose it in `CommentForm`, show it in `CommentList`
+    - [x] Screen: choose it in `CommentForm`, show and sort by it in `CommentList` (branch `priority`, not merged yet)
     - [ ] Custom order
   - [ ] Step 4d: commission status, revision counting and approval
   - [ ] Step 5: put it online
@@ -38,6 +38,7 @@ Decisions:
 - The client drags across the timeline to select a section, and a click still jumps. Nobody should have to play a section to select it.
 - Comments are the main feature, so the creative reviews them in their own `CommentsPanel`. `VersionsPanel` only has files and upload.
 - All comments of a version also appear together in one list for the creative. The client chooses its order: by time, by priority or a custom order.
+- Sorting by time or priority is not saved, so everyone sorts their own view. The numbers never change with the order, so they keep matching the markers and pins. Only the custom order will be saved.
 - New versions can be uploaded freely until the client approves one, which approves the whole commission.
 - Status moves (step 4d): the creative presses "Ready for review" (in progress to in review), then the client presses "Request changes" (back to in progress, uses one revision) or "Approve". Comments and uploads never change the status. The server checks every move and answers 409 if it is not allowed.
 - "Ready for review" is refused until the commission has a version, because the client would have nothing to review.
