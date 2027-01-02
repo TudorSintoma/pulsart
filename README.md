@@ -82,5 +82,5 @@ Some decisions worth knowing:
 
 ### Known limitations
 
-- Login attempts are not rate limited yet.
+- Limits on logins, sign-ups and comments are counted in memory, so a restart clears them.
 - There is no email verification or password reset yet.

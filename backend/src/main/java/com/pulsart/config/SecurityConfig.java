@@ -1,5 +1,7 @@
 package com.pulsart.config;
 
+import com.pulsart.limit.ClientAddress;
+import com.pulsart.limit.RateLimiter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -10,6 +12,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 
 /**
@@ -20,13 +23,16 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 @Configuration
 public class SecurityConfig {
 
+    static final String LOGIN_URL = "/api/auth/login";
+
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, RateLimiter loginsPerEmail, RateLimiter loginsPerAddress,
+                                            ClientAddress clientAddress) throws Exception {
         return http
                 .csrf(csrf -> csrf.spa())
                 .authorizeHttpRequests(auth -> auth
@@ -37,9 +43,11 @@ public class SecurityConfig {
                                 "/api/shared/*/versions/*/request-changes", "/api/shared/*/versions/*/approve").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
+                .addFilterBefore(new LoginLimitFilter(loginsPerEmail, loginsPerAddress, clientAddress),
+                        UsernamePasswordAuthenticationFilter.class)
                 // Also gives the user a new session id on login, which prevents session fixation
                 .formLogin(login -> login
-                        .loginProcessingUrl("/api/auth/login")
+                        .loginProcessingUrl(LOGIN_URL)
                         .usernameParameter("email")
                         .successHandler((request, response, user) -> response.setStatus(HttpStatus.NO_CONTENT.value()))
                         .failureHandler((request, response, error) -> response.setStatus(HttpStatus.UNAUTHORIZED.value())))
