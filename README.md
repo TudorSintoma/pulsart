@@ -53,6 +53,14 @@ npm install
 npm run dev
 ```
 
+**The whole app as one image**, the way it runs online. Spring Boot also serves the React app, so there is only one address:
+
+```bash
+docker build -t pulsart .
+```
+
+All settings are environment variables, listed in `backend/src/main/resources/application.properties`.
+
 ## Tests
 
 ```bash

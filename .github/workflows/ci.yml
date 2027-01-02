@@ -34,3 +34,25 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+  # Builds the image that goes online, and checks that it starts and shows the app
+  image:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_DB: pulsart
+          POSTGRES_USER: pulsart
+          POSTGRES_PASSWORD: only-for-ci
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U pulsart" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pulsart .
+      - run: >
+          docker run -d --name pulsart --network host --memory 512m
+          -e DB_URL=jdbc:postgresql://localhost:5432/pulsart -e DB_PASSWORD=only-for-ci pulsart
+      - run: curl --fail --silent --show-error --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8080/s/test | grep '<div id="root">'
+      - if: failure()
+        run: docker logs pulsart
