@@ -44,8 +44,9 @@ class CommentService {
         checkTime(commission.getType(), request.getStartMs(), request.getEndMs());
         checkPin(commission.getType(), request.getPinX(), request.getPinY());
 
+        Comment.Priority priority = request.getPriority() == null ? Comment.Priority.NORMAL : request.getPriority();
         Comment comment = new Comment(version.getId(), request.getAuthorName().strip(), request.getText().strip(),
-                request.getStartMs(), request.getEndMs(), request.getPinX(), request.getPinY());
+                request.getStartMs(), request.getEndMs(), request.getPinX(), request.getPinY(), priority);
         return new CommentDTO(comments.save(comment));
     }
 

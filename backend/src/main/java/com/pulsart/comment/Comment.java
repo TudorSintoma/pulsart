@@ -2,6 +2,8 @@ package com.pulsart.comment;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -11,6 +13,9 @@ import java.time.Instant;
 /** Feedback on one version, about a moment, a time range or a spot in the picture. */
 @Entity
 public class Comment {
+
+    /** How important the client finds it, from low to high. */
+    public enum Priority { LOW, NORMAL, HIGH }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -26,6 +31,8 @@ public class Comment {
     private Double pinX;
     @Column(name = "pin_y")
     private Double pinY;
+    @Enumerated(EnumType.STRING)
+    private Priority priority;
     private Instant createdAt;
 
     protected Comment() {
@@ -33,7 +40,7 @@ public class Comment {
     }
 
     Comment(Long versionId, String authorName, String text, Integer startMs, Integer endMs,
-            Double pinX, Double pinY) {
+            Double pinX, Double pinY, Priority priority) {
         this.versionId = versionId;
         this.authorName = authorName;
         this.text = text;
@@ -41,6 +48,7 @@ public class Comment {
         this.endMs = endMs;
         this.pinX = pinX;
         this.pinY = pinY;
+        this.priority = priority;
         this.createdAt = Instant.now();
     }
 
@@ -78,6 +86,10 @@ public class Comment {
     /** From the top, in percent. Null without a pin. */
     public Double getPinY() {
         return pinY;
+    }
+
+    public Priority getPriority() {
+        return priority;
     }
 
     public Instant getCreatedAt() {

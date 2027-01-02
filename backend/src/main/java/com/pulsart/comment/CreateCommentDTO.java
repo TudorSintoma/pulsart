@@ -34,6 +34,9 @@ public class CreateCommentDTO {
     @DecimalMax(value = "100", message = "The pin must be inside the picture")
     private Double pinY;
 
+    /** Optional. Empty means normal. */
+    private Comment.Priority priority;
+
     public String getAuthorName() {
         return authorName;
     }
@@ -80,5 +83,13 @@ public class CreateCommentDTO {
 
     public void setPinY(Double pinY) {
         this.pinY = pinY;
+    }
+
+    public Comment.Priority getPriority() {
+        return priority;
+    }
+
+    public void setPriority(Comment.Priority priority) {
+        this.priority = priority;
     }
 }
