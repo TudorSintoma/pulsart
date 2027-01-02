@@ -11,6 +11,7 @@ public class CommissionDTO {
     private final Commission.Type type;
     private final Commission.Status status;
     private final int revisionsIncluded;
+    private final int revisionsUsed;
     private final Instant createdAt;
 
     public CommissionDTO(Commission commission) {
@@ -20,6 +21,7 @@ public class CommissionDTO {
         this.type = commission.getType();
         this.status = commission.getStatus();
         this.revisionsIncluded = commission.getRevisionsIncluded();
+        this.revisionsUsed = commission.getRevisionsUsed();
         this.createdAt = commission.getCreatedAt();
     }
 
@@ -45,6 +47,10 @@ public class CommissionDTO {
 
     public int getRevisionsIncluded() {
         return revisionsIncluded;
+    }
+
+    public int getRevisionsUsed() {
+        return revisionsUsed;
     }
 
     public Instant getCreatedAt() {

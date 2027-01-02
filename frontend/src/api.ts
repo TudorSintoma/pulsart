@@ -13,6 +13,8 @@ export type NewCommission = {
 export type Commission = NewCommission & {
   id: number
   status: CommissionStatus
+  /** How often the client asked for changes. Can be more than revisionsIncluded. */
+  revisionsUsed: number
   createdAt: string
 }
 
@@ -35,8 +37,12 @@ export type ShareLink = { id: number; createdAt: string }
 export type SharedCommission = NewCommission & {
   creativeName: string
   status: CommissionStatus
+  revisionsUsed: number
   latestVersion: Pick<Version, 'number' | 'fileName' | 'createdAt' | 'fileUrl' | 'waveform'> | null
 }
+
+/** What a client can answer to a review. Also the last part of the address. */
+export type Decision = 'approve' | 'request-changes'
 
 export type Priority = 'LOW' | 'NORMAL' | 'HIGH'
 
@@ -122,6 +128,7 @@ export const api = {
   logout: () => request<void>('/auth/logout', {}),
   commissions: () => request<Commission[]>('/commissions'),
   createCommission: (commission: NewCommission) => request<Commission>('/commissions', commission),
+  markReadyForReview: (commissionId: number) => request<void>(`/commissions/${commissionId}/ready-for-review`, {}),
   shareLinks: (commissionId: number) => request<ShareLink[]>(`/commissions/${commissionId}/share-links`),
   createShareLink: (commissionId: number) =>
     request<ShareLink & { token: string }>(`/commissions/${commissionId}/share-links`, {}),
@@ -139,4 +146,6 @@ export const api = {
   addComment: (path: string, comment: NewComment) => request<VersionComment>(path, comment),
   /** Works without an account: the secret in the link gives access. */
   shared: (token: string) => request<SharedCommission>(`/shared/${encodeURIComponent(token)}`),
+  decide: (token: string, versionNumber: number, decision: Decision) =>
+    request<void>(`/shared/${encodeURIComponent(token)}/versions/${versionNumber}/${decision}`, {}),
 }

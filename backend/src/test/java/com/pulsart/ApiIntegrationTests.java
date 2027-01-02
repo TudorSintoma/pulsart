@@ -15,8 +15,14 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -635,5 +641,154 @@ class ApiIntegrationTests {
                     .andExpect(jsonPath("$[2].priority").value("LOW"))
                     .andExpect(jsonPath("$[3].priority").value("HIGH"));
         }
+    }
+
+    // --- review
+
+    private ResultActions markReady(MockHttpSession session, int commissionId) throws Exception {
+        return mvc.perform(post("/api/commissions/" + commissionId + "/ready-for-review").with(csrf()).session(session));
+    }
+
+    /** Without a session, like a client. The move is request-changes or approve. */
+    private ResultActions decide(String token, int version, String move) throws Exception {
+        return mvc.perform(post("/api/shared/" + token + "/versions/" + version + "/" + move).with(csrf()));
+    }
+
+    @Test
+    void aCommissionGoesThroughReviewUntilTheClientApproves() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = JsonPath.read(createCommission(owner, MIX.replace("3}", "1}"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        addVersion(id, 1);
+        String token = newToken(owner, id);
+
+        // Twice, while only one revision is included
+        for (int used = 1; used <= 2; used++) {
+            markReady(owner, id).andExpect(status().isNoContent());
+            mvc.perform(get("/api/shared/" + token)).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+            decide(token, 1, "request-changes").andExpect(status().isNoContent());
+            mvc.perform(get("/api/shared/" + token))
+                    .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$.revisionsUsed").value(used));
+        }
+
+        markReady(owner, id).andExpect(status().isNoContent());
+        decide(token, 1, "approve").andExpect(status().isNoContent());
+        mvc.perform(get("/api/commissions/" + id).session(owner))
+                .andExpect(jsonPath("$.status").value("APPROVED"))
+                .andExpect(jsonPath("$.revisionsIncluded").value(1))
+                .andExpect(jsonPath("$.revisionsUsed").value(2));
+    }
+
+    @Test
+    void movesThatAreNotPossibleNowAreRefused() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String token = newToken(owner, id);
+
+        decide(token, 1, "approve").andExpect(status().isConflict());
+        decide(token, 1, "request-changes").andExpect(status().isConflict());
+        markReady(owner, id).andExpect(status().isNoContent());
+        markReady(owner, id).andExpect(status().isConflict());
+
+        mvc.perform(get("/api/shared/" + token))
+                .andExpect(jsonPath("$.status").value("IN_REVIEW"))
+                .andExpect(jsonPath("$.revisionsUsed").value(0));
+    }
+
+    @Test
+    void aReviewNeedsAVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = JsonPath.read(createCommission(owner, MIX).andReturn().getResponse().getContentAsString(), "$.id");
+
+        markReady(owner, id)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Upload a version first"));
+    }
+
+    @Test
+    void clientsOnlyDecideAboutTheLatestVersion() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String token = newToken(owner, id);
+        markReady(owner, id).andExpect(status().isNoContent());
+        // The client still had v1 open while the creative uploaded v2
+        addVersion(id, 2);
+
+        decide(token, 1, "approve").andExpect(status().isConflict());
+        decide(token, 1, "request-changes").andExpect(status().isConflict());
+        decide(token, 3, "approve").andExpect(status().isConflict());
+        decide(token, 2, "approve").andExpect(status().isNoContent());
+    }
+
+    @Test
+    void nothingCanBeUploadedAfterTheApproval() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String versions = "/api/commissions/" + id + "/versions";
+        // Started before the approval, finished after it
+        String fileKey = newFileKey(owner, versions);
+        doReturn(OptionalLong.of(1000)).when(storage).findSize(fileKey);
+        markReady(owner, id).andExpect(status().isNoContent());
+        decide(newToken(owner, id), 1, "approve").andExpect(status().isNoContent());
+
+        finishUpload(owner, versions, fileKey).andExpect(status().isConflict());
+        startUpload(owner, versions, "audio/wav", 1000).andExpect(status().isConflict());
+        mvc.perform(get(versions).session(owner)).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    @Test
+    void onlyTheOwnerAndPeopleWithAWorkingLinkMoveACommission() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String links = "/api/commissions/" + id + "/share-links";
+        String link = createLink(owner, links);
+        String token = JsonPath.read(link, "$.token");
+        int linkId = JsonPath.read(link, "$.id");
+
+        markReady(newUser(), id).andExpect(status().isNotFound());
+        mvc.perform(post("/api/commissions/" + id + "/ready-for-review").with(csrf()))
+                .andExpect(status().isUnauthorized());
+        markReady(owner, id).andExpect(status().isNoContent());
+
+        mvc.perform(post("/api/shared/" + token + "/versions/1/approve")).andExpect(status().isForbidden()); // no CSRF token
+        mvc.perform(delete(links + "/" + linkId).with(csrf()).session(owner)).andExpect(status().isNoContent());
+        for (String wrong : new String[]{token, "made-up"}) {
+            decide(wrong, 1, "approve").andExpect(status().isNotFound());
+            decide(wrong, 1, "request-changes").andExpect(status().isNotFound());
+        }
+        mvc.perform(get("/api/commissions/" + id).session(owner)).andExpect(jsonPath("$.status").value("IN_REVIEW"));
+    }
+
+    @Test
+    void clicksAtTheSameMomentUseOneRevision() throws Exception {
+        MockHttpSession owner = newUser();
+        int id = commissionWithVersion(owner, "AUDIO");
+        String token = newToken(owner, id);
+        markReady(owner, id).andExpect(status().isNoContent());
+
+        int clicks = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Integer>> answers = new ArrayList<>();
+        try (ExecutorService clients = Executors.newFixedThreadPool(clicks)) {
+            for (int i = 0; i < clicks; i++) {
+                answers.add(clients.submit(() -> {
+                    start.await();
+                    return decide(token, 1, "request-changes").andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+        }
+
+        int accepted = 0;
+        for (Future<Integer> answer : answers) {
+            if (answer.get() == 204) {
+                accepted++;
+            } else {
+                assertEquals(409, answer.get());
+            }
+        }
+        assertEquals(1, accepted);
+        mvc.perform(get("/api/shared/" + token)).andExpect(jsonPath("$.revisionsUsed").value(1));
     }
 }

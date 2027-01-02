@@ -14,7 +14,7 @@
 - [x] Comments on a moment or a time range, without an account
 - [ ] Replies and resolving
 - [ ] Versions with instant A/B switching at the same position
-- [ ] Revision count and final approval
+- [x] Revision count and final approval
 - [x] Video, using the same comment system
 - [x] Pinned comments on artwork and video
 - [ ] Releases that group a mix, a video and a cover

@@ -13,6 +13,7 @@ public class SharedCommissionDTO {
     private final Commission.Type type;
     private final Commission.Status status;
     private final int revisionsIncluded;
+    private final int revisionsUsed;
     private final SharedVersionDTO latestVersion;
 
     /** latestVersion is null before the first upload. */
@@ -23,6 +24,7 @@ public class SharedCommissionDTO {
         this.type = commission.getType();
         this.status = commission.getStatus();
         this.revisionsIncluded = commission.getRevisionsIncluded();
+        this.revisionsUsed = commission.getRevisionsUsed();
         this.latestVersion = latestVersion;
     }
 
@@ -48,6 +50,10 @@ public class SharedCommissionDTO {
 
     public int getRevisionsIncluded() {
         return revisionsIncluded;
+    }
+
+    public int getRevisionsUsed() {
+        return revisionsUsed;
     }
 
     public SharedVersionDTO getLatestVersion() {

@@ -3,12 +3,19 @@ import { api, type Commission, type Version } from './api'
 import { MediaPlayer } from './MediaPlayer'
 import { ALLOWED_FILES, uploadVersion } from './upload'
 
-/** Upload, list and play the versions of one commission. */
-export function VersionsPanel({ commission }: { commission: Commission }) {
+/** Upload, list and play the versions of one commission, and send the latest one to review. */
+export function VersionsPanel({
+  commission,
+  onStatusChanged,
+}: {
+  commission: Commission
+  onStatusChanged: () => Promise<void>
+}) {
   const [versions, setVersions] = useState<Version[] | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   // A number while a file is on its way, null otherwise
   const [percent, setPercent] = useState<number | null>(null)
+  const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const upload = useRef<AbortController | null>(null)
 
@@ -41,6 +48,19 @@ export function VersionsPanel({ commission }: { commission: Commission }) {
     }
   }
 
+  async function markReady() {
+    setSending(true)
+    setError('')
+    try {
+      await api.markReadyForReview(commission.id)
+      await onStatusChanged()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSending(false)
+    }
+  }
+
   const selected = versions?.find((v) => v.id === selectedId) ?? versions?.[0]
   const extensions = Object.keys(ALLOWED_FILES[commission.type])
 
@@ -68,26 +88,36 @@ export function VersionsPanel({ commission }: { commission: Commission }) {
         </ul>
       )}
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="upload">
-        <label>
-          Upload a new version ({extensions.join(', ')})
-          <input
-            type="file"
-            accept={extensions.map((e) => `.${e}`).join(',')}
-            disabled={percent !== null}
-            onChange={chooseFile}
-          />
-        </label>
-        {percent !== null && (
-          <>
-            <progress value={percent} max={100} aria-label="Upload progress" />
-            <p>
-              {percent < 100 ? `${percent}% uploaded. Keep this open.` : 'Saving...'}
-              {percent < 100 && <button className="link" onClick={() => upload.current?.abort()}>Cancel</button>}
-            </p>
-          </>
-        )}
-      </div>
+      {!!versions?.length && commission.status === 'IN_PROGRESS' && (
+        <div className="review">
+          <p>Is v{versions[0].number} finished? Then {commission.clientName} can approve it or request changes.</p>
+          <button className="primary" disabled={sending || percent !== null} onClick={markReady}>Ready for review</button>
+        </div>
+      )}
+      {commission.status === 'IN_REVIEW' && <p>Waiting for {commission.clientName} to approve or request changes.</p>}
+      {commission.status === 'APPROVED' && <p>{commission.clientName} approved this, so nothing can be uploaded any more.</p>}
+      {(commission.status !== 'APPROVED' || percent !== null) && (
+        <div className="upload">
+          <label>
+            Upload a new version ({extensions.join(', ')})
+            <input
+              type="file"
+              accept={extensions.map((e) => `.${e}`).join(',')}
+              disabled={percent !== null}
+              onChange={chooseFile}
+            />
+          </label>
+          {percent !== null && (
+            <>
+              <progress value={percent} max={100} aria-label="Upload progress" />
+              <p>
+                {percent < 100 ? `${percent}% uploaded. Keep this open.` : 'Saving...'}
+                {percent < 100 && <button className="link" onClick={() => upload.current?.abort()}>Cancel</button>}
+              </p>
+            </>
+          )}
+        </div>
+      )}
     </section>
   )
 }
