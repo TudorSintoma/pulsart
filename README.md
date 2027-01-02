@@ -15,8 +15,8 @@
 - [ ] Replies and resolving
 - [ ] Versions with instant A/B switching at the same position
 - [ ] Revision count and final approval
-- [ ] Video, using the same comment system
-- [ ] Artwork with pinned comments
+- [x] Video, using the same comment system
+- [x] Pinned comments on artwork and video
 - [ ] Releases that group a mix, a video and a cover
 
 ## Running locally

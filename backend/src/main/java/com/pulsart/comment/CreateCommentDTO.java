@@ -1,5 +1,7 @@
 package com.pulsart.comment;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
@@ -21,6 +23,16 @@ public class CreateCommentDTO {
 
     /** Only for a range. */
     private Integer endMs;
+
+    /** Only for artwork and video. In percent, from the left. */
+    @DecimalMin(value = "0", message = "The pin must be inside the picture")
+    @DecimalMax(value = "100", message = "The pin must be inside the picture")
+    private Double pinX;
+
+    /** In percent, from the top. */
+    @DecimalMin(value = "0", message = "The pin must be inside the picture")
+    @DecimalMax(value = "100", message = "The pin must be inside the picture")
+    private Double pinY;
 
     public String getAuthorName() {
         return authorName;
@@ -52,5 +64,21 @@ public class CreateCommentDTO {
 
     public void setEndMs(Integer endMs) {
         this.endMs = endMs;
+    }
+
+    public Double getPinX() {
+        return pinX;
+    }
+
+    public Double getPinY() {
+        return pinY;
+    }
+
+    public void setPinX(Double pinX) {
+        this.pinX = pinX;
+    }
+
+    public void setPinY(Double pinY) {
+        this.pinY = pinY;
     }
 }

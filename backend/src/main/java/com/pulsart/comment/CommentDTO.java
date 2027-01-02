@@ -10,6 +10,8 @@ public class CommentDTO {
     private final String text;
     private final Integer startMs;
     private final Integer endMs;
+    private final Double pinX;
+    private final Double pinY;
     private final Instant createdAt;
 
     public CommentDTO(Comment comment) {
@@ -18,6 +20,8 @@ public class CommentDTO {
         this.text = comment.getText();
         this.startMs = comment.getStartMs();
         this.endMs = comment.getEndMs();
+        this.pinX = comment.getPinX();
+        this.pinY = comment.getPinY();
         this.createdAt = comment.getCreatedAt();
     }
 
@@ -39,6 +43,14 @@ public class CommentDTO {
 
     public Integer getEndMs() {
         return endMs;
+    }
+
+    public Double getPinX() {
+        return pinX;
+    }
+
+    public Double getPinY() {
+        return pinY;
     }
 
     public Instant getCreatedAt() {

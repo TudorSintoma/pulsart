@@ -45,6 +45,9 @@ export type NewComment = {
   startMs: number | null
   /** Null if the comment is about one moment. */
   endMs: number | null
+  /** A spot in the picture, in percent from the left and the top. Null without a pin. */
+  pinX: number | null
+  pinY: number | null
 }
 
 export type VersionComment = NewComment & { id: number; createdAt: string }

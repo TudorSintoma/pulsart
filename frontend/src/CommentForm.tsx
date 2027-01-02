@@ -1,59 +1,43 @@
 import { useState, type FormEvent } from 'react'
 import type { NewComment } from './api'
 import { formatMoment, formatTime } from './formatTime'
-import type { Draft } from './Markers'
+import type { Draft } from './useDraft'
 
 const NAME_KEY = 'pulsart-name'
 
-/** Where a new comment gets its time from. Artwork has none. */
-export type CommentTime = {
-  nowMs: number
-  draft: Draft | null
-  onDraftChange: (draft: Draft | null) => void
-  onPause: () => void
-}
-
 /** Lets a client write a comment. They have no account, so they type their name once. */
 export function CommentForm({
-  time,
+  draft,
+  nowMs,
+  onWrite,
   onAdd,
 }: {
-  time?: CommentTime
+  draft: Draft
+  /** The position of the player. Null for artwork, which has no time. */
+  nowMs: number | null
+  /** Called when someone clicks into the text box. */
+  onWrite?: () => void
   onAdd: (comment: NewComment) => Promise<void>
 }) {
   const [authorName, setAuthorName] = useState(readName)
-  const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  // Until someone starts writing, the comment follows the music
-  const moment = time && (time.draft ?? { startMs: time.nowMs, endMs: null })
-
-  /**
-   * The first letter holds the moment. An empty box lets go of it, so it can never be an old one.
-   * A section stays, because someone selected it on purpose.
-   */
-  function changeText(newText: string) {
-    setText(newText)
-    if (!time || time.draft?.endMs) return
-    if (!newText) time.onDraftChange(null)
-    else if (!time.draft) time.onDraftChange({ startMs: time.nowMs, endMs: null })
-  }
-
-  function removeSection() {
-    // Someone who is writing keeps a moment: where the section started
-    if (time?.draft) time.onDraftChange(text ? { ...time.draft, endMs: null } : null)
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setBusy(true)
     setError('')
     try {
-      await onAdd({ authorName, text, startMs: moment?.startMs ?? null, endMs: moment?.endMs ?? null })
+      await onAdd({
+        authorName,
+        text: draft.text,
+        startMs: draft.startMs,
+        endMs: draft.endMs,
+        pinX: draft.pin?.x ?? null,
+        pinY: draft.pin?.y ?? null,
+      })
       saveName(authorName)
-      setText('')
-      time?.onDraftChange(null)
+      draft.clear()
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -69,17 +53,15 @@ export function CommentForm({
           onChange={(e) => setAuthorName(e.currentTarget.value)} />
       </label>
       <label>
-        {moment ? `Comment ${moment.endMs === null ? 'at' : 'on'} ${formatMoment(moment.startMs, moment.endMs)}` : 'Comment'}
-        <textarea name="text" required maxLength={2000} rows={3} value={text} onFocus={time?.onPause}
-          onChange={(e) => changeText(e.currentTarget.value)} />
+        {draft.startMs === null ? 'Comment' : `Comment ${draft.endMs === null ? 'at' : 'on'} ${formatMoment(draft.startMs, draft.endMs)}`}
+        <textarea name="text" required maxLength={2000} rows={3} value={draft.text} onFocus={onWrite}
+          onChange={(e) => draft.setText(e.currentTarget.value)} />
       </label>
-      {time?.draft && time.draft.endMs !== null && (
-        <button type="button" className="link" onClick={removeSection}>Remove section</button>
+      {draft.section && (
+        <button type="button" className="link" onClick={draft.removeSection}>Remove section</button>
       )}
-      {time?.draft?.endMs === null && Math.abs(time.nowMs - time.draft.startMs) >= 1000 && (
-        <button type="button" className="link" onClick={() => time.onDraftChange({ startMs: time.nowMs, endMs: null })}>
-          Move to {formatTime(time.nowMs / 1000)}
-        </button>
+      {!draft.section && draft.momentMs !== null && nowMs !== null && Math.abs(nowMs - draft.momentMs) >= 1000 && (
+        <button type="button" className="link" onClick={draft.moveToNow}>Move to {formatTime(nowMs / 1000)}</button>
       )}
       {error && <p className="error" role="alert">{error}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Sending...' : 'Send comment'}</button>

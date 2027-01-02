@@ -3,12 +3,17 @@ import { api, type CommissionType, type NewComment, type VersionComment } from '
 import { CommentForm } from './CommentForm'
 import { CommentList } from './CommentList'
 import { formatMoment, formatTime } from './formatTime'
-import { Markers, type Draft } from './Markers'
+import { Markers } from './Markers'
+import { Picture, type PictureSize } from './Picture'
 import type { Section } from './SectionSelector'
 import { Timeline } from './Timeline'
+import { useDraft, type Pin } from './useDraft'
 
 /** How far the skip buttons and the arrow keys jump, in seconds. */
 const SKIP_SECONDS = 5
+
+/** How long the pin of one moment stays on a playing video. */
+const PIN_MS = 2000
 
 type PlayableVersion = { fileName: string; fileUrl: string; waveform: number[] | null }
 
@@ -73,12 +78,15 @@ export function MediaPlayer({
       {broken && <p className="error" role="alert">This file can't be played. Please reload the page.</p>}
       {broken && <CommentList comments={comments ?? []} />}
       {!broken && type === 'ARTWORK' && (
-        <>
-          <img src={version.fileUrl} alt={version.fileName} onError={handleError} />
-          <p className="file-name">{version.fileName}</p>
-          {onAdd && <CommentForm onAdd={onAdd} />}
-          <CommentList comments={comments ?? []} />
-        </>
+        <ArtworkViewer
+          version={version}
+          comments={comments ?? []}
+          onAdd={onAdd}
+          onError={handleError}
+          onLoaded={() => {
+            triedNewUrl.current = false
+          }}
+        />
       )}
       {!broken && type !== 'ARTWORK' && (
         <TimedPlayer
@@ -97,6 +105,64 @@ export function MediaPlayer({
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </div>
+  )
+}
+
+/** An image with pins. A client can click it right away. */
+function ArtworkViewer({
+  version,
+  comments,
+  onAdd,
+  onError,
+  onLoaded,
+}: {
+  version: PlayableVersion
+  comments: VersionComment[]
+  onAdd?: (comment: NewComment) => Promise<void>
+  onError: () => void
+  onLoaded: () => void
+}) {
+  const picture = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState<PictureSize | null>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  const draft = useDraft(null)
+
+  function handleLoaded(event: SyntheticEvent<HTMLImageElement>) {
+    onLoaded()
+    setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })
+  }
+
+  return (
+    <>
+      <Picture
+        ref={picture}
+        size={size}
+        maxWidth={size?.width}
+        comments={comments.map((comment) => ({ comment, isVisible: true }))}
+        selectedId={selectedId}
+        draftPin={draft.pin}
+        onSelect={(comment) => setSelectedId(comment.id)}
+        onPlace={onAdd && draft.setPin}
+      >
+        <img src={version.fileUrl} alt={version.fileName} onLoad={handleLoaded} onError={onError} />
+      </Picture>
+      {onAdd && (
+        <p className="hint">
+          {draft.pin ? 'Click again to move your pin.' : 'Click the picture to pin your comment to a spot.'}
+          {draft.pin && <button className="link" onClick={() => draft.setPin(null)}>Remove pin</button>}
+        </p>
+      )}
+      <p className="file-name">{version.fileName}</p>
+      {onAdd && <CommentForm draft={draft} nowMs={null} onAdd={onAdd} />}
+      <CommentList
+        comments={comments}
+        selectedId={selectedId}
+        onSelect={(comment) => {
+          setSelectedId(comment.id)
+          picture.current?.scrollIntoView({ block: 'nearest' })
+        }}
+      />
+    </>
   )
 }
 
@@ -119,12 +185,17 @@ function TimedPlayer({
   onLoaded: () => void
 }) {
   const media = useRef<HTMLVideoElement>(null)
+  const picture = useRef<HTMLDivElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolume] = useState(1)
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [draft, setDraft] = useState<Draft | null>(null)
+  const [size, setSize] = useState<PictureSize | null>(null)
+  // On a video a click plays or pauses, so placing a pin has to be switched on
+  const [isPlacing, setIsPlacing] = useState(false)
+  const nowMs = Math.round(time * 1000)
+  const draft = useDraft(nowMs)
 
   // While playing, read the position before every screen refresh, so the line moves smoothly
   useEffect(() => {
@@ -151,6 +222,8 @@ function TimedPlayer({
   }
 
   function togglePlay() {
+    // Not in onPlay: that event can arrive late, after someone already pressed "Add pin"
+    setIsPlacing(false)
     if (playing) media.current?.pause()
     else play()
   }
@@ -171,9 +244,24 @@ function TimedPlayer({
   }
 
   function changeSection(newSection: Section | null) {
-    setDraft(newSection)
+    draft.setSection(newSection)
     // The old highlight would only distract
     setSelectedId(null)
+  }
+
+  function startPlacing() {
+    media.current?.pause()
+    setIsPlacing(true)
+  }
+
+  function placePin(pin: Pin) {
+    draft.setPin(pin)
+    setIsPlacing(false)
+  }
+
+  /** Only while the video shows what the comment is about. */
+  function isPinVisible({ startMs, endMs }: VersionComment) {
+    return startMs !== null && nowMs >= startMs && nowMs <= (endMs ?? startMs + PIN_MS)
   }
 
   function changeVolume(newVolume: number) {
@@ -184,36 +272,67 @@ function TimedPlayer({
   function handleLoaded(event: SyntheticEvent<HTMLVideoElement>) {
     onLoaded()
     setDuration(event.currentTarget.duration)
+    setSize({ width: event.currentTarget.videoWidth, height: event.currentTarget.videoHeight })
     // After getting a new URL, continue where we were
     if (time > 0) event.currentTarget.currentTime = time
     if (playing) play()
   }
 
   // What to highlight: the section someone is selecting, or else the one of the comment they clicked
-  const about = draft ?? comments?.find((comment) => comment.id === selectedId)
-  const section: Section | null =
-    about && about.startMs !== null && about.endMs !== null ? { startMs: about.startMs, endMs: about.endMs } : null
+  const selected = comments?.find((comment) => comment.id === selectedId)
+  const selectedSection =
+    selected && selected.startMs !== null && selected.endMs !== null
+      ? { startMs: selected.startMs, endMs: selected.endMs }
+      : null
+
+  // A video element plays audio files too, so one element is enough
+  const video = (
+    <video
+      ref={media}
+      src={version.fileUrl}
+      hidden={!isVideo}
+      preload="metadata"
+      playsInline
+      onClick={togglePlay}
+      onPlay={() => setPlaying(true)}
+      onPause={() => setPlaying(false)}
+      onLoadedMetadata={handleLoaded}
+      onError={onError}
+    />
+  )
 
   return (
     <>
       <div className="stage">
-        {/* A video element plays audio files too, so one element is enough */}
-        <video
-          ref={media}
-          src={version.fileUrl}
-          hidden={!isVideo}
-          preload="metadata"
-          playsInline
-          onClick={togglePlay}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
-          onLoadedMetadata={handleLoaded}
-          onError={onError}
-        />
+        {isVideo ? (
+          <Picture
+            ref={picture}
+            size={size}
+            comments={(comments ?? []).map((comment) => ({ comment, isVisible: isPinVisible(comment) }))}
+            selectedId={selectedId}
+            draftPin={draft.pin}
+            onSelect={selectComment}
+            onPlace={isPlacing ? placePin : undefined}
+          >
+            {video}
+          </Picture>
+        ) : (
+          video
+        )}
+        {isVideo && onAdd && duration > 0 && (
+          <p className="hint">
+            {isPlacing && 'Click the spot in the video.'}
+            {!isPlacing && (
+              <button className="link" onClick={startPlacing}>{draft.pin ? 'Move pin' : 'Add pin'}</button>
+            )}
+            {isPlacing && <button className="link" onClick={() => setIsPlacing(false)}>Cancel</button>}
+            {!isPlacing && draft.pin && <button className="link" onClick={() => draft.setPin(null)}>Remove pin</button>}
+          </p>
+        )}
         {comments && (
           <Markers
             comments={comments}
-            draft={draft}
+            draftMs={draft.isHeld ? draft.startMs : null}
             durationMs={duration * 1000}
             selectedId={selectedId}
             onSelect={selectComment}
@@ -223,15 +342,15 @@ function TimedPlayer({
           time={time}
           duration={duration}
           waveform={version.waveform}
-          section={section}
-          isNewSection={draft !== null}
+          section={draft.section ?? selectedSection}
+          isNewSection={draft.section !== null}
           onSeek={seek}
           onSkip={skip}
           onSectionChange={onAdd && changeSection}
         />
         {onAdd && (
           <p className="hint">
-            {draft && section ? `Selected ${formatMoment(section.startMs, section.endMs)}` : 'Click to jump. Drag to select a section.'}
+            {draft.section ? `Selected ${formatMoment(draft.section.startMs, draft.section.endMs)}` : 'Click to jump. Drag to select a section.'}
           </p>
         )}
         <div className="controls">
@@ -259,12 +378,18 @@ function TimedPlayer({
         <p className="file-name">{version.fileName}</p>
       </div>
       {onAdd && duration > 0 && (
-        <CommentForm
-          time={{ nowMs: Math.round(time * 1000), draft, onDraftChange: setDraft, onPause: () => media.current?.pause() }}
-          onAdd={onAdd}
+        <CommentForm draft={draft} nowMs={nowMs} onWrite={() => media.current?.pause()} onAdd={onAdd} />
+      )}
+      {comments && (
+        <CommentList
+          comments={comments}
+          selectedId={selectedId}
+          onSelect={(comment) => {
+            selectComment(comment)
+            picture.current?.scrollIntoView({ block: 'nearest' })
+          }}
         />
       )}
-      {comments && <CommentList comments={comments} selectedId={selectedId} onSelect={selectComment} />}
     </>
   )
 }
