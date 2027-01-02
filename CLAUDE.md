@@ -13,7 +13,10 @@ Read this first, and update it whenever a piece is finished.
     - [x] Backend in the `comment` package: clients add and list with `/api/shared/{token}/versions/{number}/comments`, the creative lists with `/api/commissions/{id}/versions/{number}/comments`
     - [x] Screen: `CommentForm` and `SectionSelector` (client only), `Markers` above the timeline, `CommentList`. `MediaPlayer` loads the comments, again when someone comes back to the tab
   - [x] Step 4b: pins for artwork and video (V6, `Picture`, `useDraft`; branch `pins`, not merged yet)
-  - [ ] Step 4c (next): priority, then the custom order
+  - [ ] Step 4c (now): priority, then the custom order
+    - [x] `priority` column on `comment` (V7): low, normal or high, normal by default
+    - [ ] Priority in the backend, then on the screen
+    - [ ] Custom order
   - [ ] Step 4d: commission status, revision counting and approval
   - [ ] Step 5: put it online
 - **After the MVP:** A/B switching, replies and resolving, releases.
